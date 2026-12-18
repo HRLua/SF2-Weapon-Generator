@@ -221,8 +221,7 @@ export function combineDependencyForPreview(modelXml: string, dependenciesXml?: 
 }
 
 export function parseModelData(xml: string, dependenciesXml?: string): ParsedModelData {
-  const combinedXml = dependenciesXml ? combineDependencyForPreview(xml, dependenciesXml) : xml;
-  const parsed = safeXmlDoc(combinedXml);
+  const parsed = safeXmlDoc(xml);
   if (!parsed.ok) {
     return {
       error: parsed.error,
@@ -281,6 +280,45 @@ export function parseModelData(xml: string, dependenciesXml?: string): ParsedMod
       knownVec3.set(name, { x, y, z });
     } else if (type === 'macronode' || /MacroNode/i.test(type) || /MacroNode/i.test(name)) {
       macroQueue.push(el);
+    }
+  }
+
+  // Merge dependency skeleton nodes ONLY for resolving MacroNodes / 3D preview
+  // (never include dependency edges/triangles/nodes in weapon diagnostics)
+  if (dependenciesXml) {
+    const depsParsed = safeXmlDoc(dependenciesXml);
+    if (depsParsed.ok) {
+      const depNodesRoot = directChildByTag(depsParsed.doc, 'Nodes');
+      if (depNodesRoot) {
+        for (const el of Array.from(depNodesRoot.children)) {
+          const name = el.tagName;
+          if (nodeMap.has(name)) continue;
+          const type = (el.getAttribute('Type') || '').toLowerCase();
+          if (type === 'node' || !type) {
+            const x = attrNumber(el, 'X');
+            const y = attrNumber(el, 'Y');
+            const z = attrNumber(el, 'Z');
+            const isWeaponAnchor = /^Weapon-Node/i.test(name);
+            nodeMap.set(name, {
+              name,
+              x,
+              y,
+              z,
+              macro: false,
+              handSuffix: detectHandSuffix(name),
+              isWeaponAnchor,
+              isStaticBrokenHitbox: false,
+              childNodes: [],
+              lcc: [],
+              mc: [],
+              mass: attrNumber(el, 'Mass', 1),
+            });
+            knownVec3.set(name, { x, y, z });
+          } else if (type === 'macronode' || /MacroNode/i.test(type)) {
+            macroQueue.push(el);
+          }
+        }
+      }
     }
   }
 
@@ -387,6 +425,8 @@ export function parseModelData(xml: string, dependenciesXml?: string): ParsedMod
     const type = (el.getAttribute('Type') || '').toLowerCase();
     if (type && type !== 'edge' && !/Edge/i.test(el.tagName)) continue;
 
+    const strictNode1 = el.getAttribute('Node1');
+    const strictNode2 = el.getAttribute('Node2');
     const node1 = getAttr(el, ['Node1', 'node1', 'StartNode', 'NodeA']);
     const node2 = getAttr(el, ['Node2', 'node2', 'EndNode', 'NodeB']);
     const end1 = getAttr(el, ['End1', 'end1']);
@@ -395,10 +435,10 @@ export function parseModelData(xml: string, dependenciesXml?: string): ParsedMod
     const a = node1 || end1;
     const b = node2 || end2;
 
-    const hasNodeAttrs = Boolean(node1 && node2);
+    const hasStrictNodeAttrs = Boolean(strictNode1 && strictNode2);
     const hasEndAttrs = Boolean(end1 && end2);
-    if (!hasNodeAttrs) missingNodeAttrsCount++;
-    if (hasNodeAttrs && hasEndAttrs && (node1 !== end1 || node2 !== end2)) {
+    if (a && b && !hasStrictNodeAttrs) missingNodeAttrsCount++;
+    if (hasStrictNodeAttrs && hasEndAttrs && (strictNode1 !== end1 || strictNode2 !== end2)) {
       mismatchedEndAttrsCount++;
     }
 
@@ -416,13 +456,14 @@ export function parseModelData(xml: string, dependenciesXml?: string): ParsedMod
       const attack =
         isCustomAttackEdge ||
         (isReferenceEdge && (hasCombatProps || /Edge(2|18|19|20)/i.test(el.tagName))) ||
-        /attack|blade/i.test(el.tagName + ' ' + (el.getAttribute('Name') || ''));
+        hasCombatProps ||
+        /(?:^|[^a-z])attack|Attack(?=[_-]?\d|$)/i.test(el.tagName + ' ' + (el.getAttribute('Name') || ''));
 
       edges.push({
         name: el.tagName,
         a,
         b,
-        hasNodeAttrs,
+        hasNodeAttrs: hasStrictNodeAttrs,
         hasEndAttrs,
         node1,
         node2,
@@ -493,9 +534,9 @@ export interface RepairSummary {
 
 export function repairWeaponXml(
   xmlText: string,
-  options: { doubleSided?: boolean; enrichCustomAttackEdges?: boolean } = {}
+  options: { doubleSided?: boolean; enrichCustomAttackEdges?: boolean; dependenciesXml?: string } = {}
 ): RepairSummary {
-  const { doubleSided = true, enrichCustomAttackEdges = true } = options;
+  const { doubleSided = true, enrichCustomAttackEdges = true, dependenciesXml } = options;
   const parsed = safeXmlDoc(xmlText);
   if (!parsed.ok) {
     throw new Error(parsed.error);
@@ -519,6 +560,28 @@ export function repairWeaponXml(
         y: attrNumber(el, 'Y'),
         z: attrNumber(el, 'Z'),
       });
+    }
+  }
+
+  if (dependenciesXml) {
+    const depsParsed = safeXmlDoc(dependenciesXml);
+    if (depsParsed.ok) {
+      const depNodes = directChildByTag(depsParsed.doc, 'Nodes');
+      if (depNodes) {
+        for (const el of Array.from(depNodes.children)) {
+          if (
+            !knownVec3.has(el.tagName) &&
+            (el.getAttribute('Type') || '').toLowerCase() === 'node' &&
+            /^Weapon-Node/i.test(el.tagName)
+          ) {
+            knownVec3.set(el.tagName, {
+              x: attrNumber(el, 'X'),
+              y: attrNumber(el, 'Y'),
+              z: attrNumber(el, 'Z'),
+            });
+          }
+        }
+      }
     }
   }
 
@@ -567,18 +630,33 @@ export function repairWeaponXml(
   let enrichedAttackEdges = 0;
 
   for (const el of Array.from(edgesRoot.children)) {
-    const n1 = el.getAttribute('Node1');
-    const n2 = el.getAttribute('Node2');
-    const e1 = el.getAttribute('End1');
-    const e2 = el.getAttribute('End2');
+    const type = (el.getAttribute('Type') || '').toLowerCase();
+    if (type && type !== 'edge' && !/Edge/i.test(el.tagName)) continue;
 
-    if ((!n1 || !n2) && e1 && e2) {
-      el.setAttribute('Node1', e1);
-      el.setAttribute('Node2', e2);
+    const strictN1 = el.getAttribute('Node1');
+    const strictN2 = el.getAttribute('Node2');
+    const strictE1 = el.getAttribute('End1');
+    const strictE2 = el.getAttribute('End2');
+
+    const altN1 = getAttr(el, ['Node1', 'node1', 'StartNode', 'NodeA']);
+    const altN2 = getAttr(el, ['Node2', 'node2', 'EndNode', 'NodeB']);
+    const altE1 = getAttr(el, ['End1', 'end1']);
+    const altE2 = getAttr(el, ['End2', 'end2']);
+
+    const resolved1 = altN1 || altE1;
+    const resolved2 = altN2 || altE2;
+
+    if ((!strictN1 || !strictN2) && resolved1 && resolved2) {
+      el.setAttribute('Node1', resolved1);
+      el.setAttribute('Node2', resolved2);
+      if (!strictE1 || !strictE2) {
+        el.setAttribute('End1', resolved1);
+        el.setAttribute('End2', resolved2);
+      }
       syncedEdgeNodeAttrs++;
-    } else if (n1 && n2 && (!e1 || !e2 || e1 !== n1 || e2 !== n2)) {
-      el.setAttribute('End1', n1);
-      el.setAttribute('End2', n2);
+    } else if (strictN1 && strictN2 && (!strictE1 || !strictE2 || strictE1 !== strictN1 || strictE2 !== strictN2)) {
+      el.setAttribute('End1', strictN1);
+      el.setAttribute('End2', strictN2);
       fixedMismatchedEnds++;
     }
 

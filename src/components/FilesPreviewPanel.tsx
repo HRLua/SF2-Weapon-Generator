@@ -184,6 +184,21 @@ export const FilesPreviewPanel: React.FC<FilesPreviewPanelProps> = ({
             </label>
           </div>
         </div>
+
+        <div className="rounded-lg border border-[#242936] bg-[#12151C] p-6 space-y-3">
+          <h2 className="font-display text-sm font-semibold text-[#ECEFF4]">Versão Offline (.HTML único)</h2>
+          <p className="text-xs text-[#8C96A8] leading-relaxed">
+            Arquivo único com todo o Shadow Forge embutido para abrir offline no navegador ou compartilhar com a comunidade de mods.
+          </p>
+          <a
+            href="/shadow_forge_portable.html"
+            download="shadow_forge_project_eclipse.html"
+            className="inline-flex items-center gap-2 rounded-md bg-[#1D222D] border border-[#323A4C] px-4 py-2 text-xs font-semibold text-[#ECEFF4] hover:border-[#E05A47] transition-colors"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Baixar shadow_forge_project_eclipse.html
+          </a>
+        </div>
       </div>
 
       {/* Right Code Preview */}

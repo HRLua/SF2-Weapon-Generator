@@ -7,11 +7,13 @@ interface TopBarProps {
   onSelectTab: (tab: WorkspaceTab) => void;
   onExportZip: () => void;
   issueCount: number;
+  libraryCount?: number;
 }
 
 const NAV_ITEMS: { id: WorkspaceTab; label: string }[] = [
   { id: 'weapons', label: 'Armas & Loja' },
   { id: 'model3d', label: 'Modelo 3D' },
+  { id: 'library', label: 'Biblioteca' },
   { id: 'diagnostics', label: 'Diagnóstico' },
   { id: 'files', label: 'Arquivos' },
 ];
@@ -21,6 +23,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onSelectTab,
   onExportZip,
   issueCount,
+  libraryCount = 0,
 }) => {
   return (
     <header className="sticky top-0 z-30 h-16 border-b border-[#242936] bg-[#0C0E12]/95 backdrop-blur-md">
@@ -39,7 +42,12 @@ export const TopBar: React.FC<TopBarProps> = ({
         <nav className="flex items-center gap-6 overflow-x-auto" aria-label="Navegação principal">
           {NAV_ITEMS.map((item) => {
             const active = activeTab === item.id;
-            const suffix = item.id === 'diagnostics' && issueCount > 0 ? ` (${issueCount})` : '';
+            const suffix =
+              item.id === 'diagnostics' && issueCount > 0
+                ? ` (${issueCount})`
+                : item.id === 'library' && libraryCount > 0
+                  ? ` (${libraryCount})`
+                  : '';
             return (
               <button
                 key={item.id}

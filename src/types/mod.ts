@@ -1,6 +1,26 @@
 export type Currency = 'coins' | 'gems';
 
-export type WorkspaceTab = 'weapons' | 'model3d' | 'diagnostics' | 'files';
+export type WorkspaceTab = 'weapons' | 'model3d' | 'library' | 'diagnostics' | 'files';
+
+export interface ReferenceXmlEntry {
+  id: string;
+  name: string;
+  relativePath: string;
+  subtype: string | null;
+  prefixes: string[];
+  attackEdgesCount: number;
+  nodesCount: number;
+  xmlContent: string;
+}
+
+export interface GymnastLibraryState {
+  folderName: string | null;
+  skeletonName: string | null;
+  skeletonXml: string | null;
+  references: ReferenceXmlEntry[];
+  updatedAt: string | null;
+  source: 'embedded' | 'indexeddb' | 'folder' | null;
+}
 
 export interface WeaponItem {
   id: string;

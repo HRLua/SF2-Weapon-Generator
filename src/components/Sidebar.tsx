@@ -221,6 +221,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           </div>
         </div>
+
+        <div className="pt-2 border-t border-[#242936]">
+          <a
+            href="/shadow_forge_portable.html"
+            download="shadow_forge_project_eclipse.html"
+            className="flex w-full items-center justify-center gap-2 rounded-md border border-[#2E3545] bg-[#181C25] px-3 py-2 text-xs font-medium text-[#ECEFF4] hover:border-[#465068] transition-colors"
+          >
+            Baixar versão .HTML portátil
+          </a>
+        </div>
       </div>
     </aside>
   );

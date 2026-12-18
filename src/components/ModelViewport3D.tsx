@@ -1,16 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookMarked,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Download,
   FileCode2,
+  GitMerge,
   Layers,
   RotateCcw,
   ShieldAlert,
   Wrench,
 } from 'lucide-react';
-import type { ParsedEdge3D, ParsedModelData, WeaponItem } from '../types/mod';
+import type { GymnastLibraryState, ParsedEdge3D, ParsedModelData, WeaponItem } from '../types/mod';
 import {
   mergeReferenceIntoBaseXml,
   repairWeaponXml,
@@ -24,8 +26,10 @@ import { detectSubtypeFromXml } from '../lib/subtypes';
 interface ModelViewport3DProps {
   weapon: WeaponItem | null;
   parsedModel: ParsedModelData | null;
+  library: GymnastLibraryState;
   onChangeWeapon: (updated: WeaponItem) => void;
   onCreateFromXml: (file: File) => void;
+  onOpenLibrary: () => void;
 }
 
 interface ViewCamera {
@@ -70,8 +74,10 @@ function distanceToSegment(px: number, py: number, a: ProjectedPoint, b: Project
 export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
   weapon,
   parsedModel,
+  library,
   onChangeWeapon,
   onCreateFromXml,
+  onOpenLibrary,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const frameRef = useRef<ViewportFrame | null>(null);
@@ -95,6 +101,7 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
 
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [showRawXml, setShowRawXml] = useState(false);
+  const [selectedLibraryRefId, setSelectedLibraryRefId] = useState<string>('');
 
   // Combat props local state for selected edge
   const [edgeRename, setEdgeRename] = useState('');
@@ -136,6 +143,26 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
       setSelectedEdgeName(attackEdges[0].name);
     }
   }, [attackEdges, selectedEdgeName]);
+
+  const sortedLibraryRefs = useMemo(() => {
+    const targetSubtype = (weapon?.subtype || '').toLowerCase();
+    return [...library.references].sort((a, b) => {
+      const aMatch = targetSubtype && (a.subtype || '').toLowerCase() === targetSubtype ? 1 : 0;
+      const bMatch = targetSubtype && (b.subtype || '').toLowerCase() === targetSubtype ? 1 : 0;
+      if (aMatch !== bMatch) return bMatch - aMatch;
+      return a.name.localeCompare(b.name);
+    });
+  }, [library.references, weapon?.subtype]);
+
+  useEffect(() => {
+    if (!sortedLibraryRefs.length) {
+      if (selectedLibraryRefId) setSelectedLibraryRefId('');
+      return;
+    }
+    if (!selectedLibraryRefId || !sortedLibraryRefs.some((r) => r.id === selectedLibraryRefId)) {
+      setSelectedLibraryRefId(sortedLibraryRefs[0].id);
+    }
+  }, [sortedLibraryRefs, selectedLibraryRefId]);
 
   const selectedEdge = useMemo(
     () => attackEdges.find((e) => e.name === selectedEdgeName) || null,
@@ -571,7 +598,7 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
           dragLive.edgeName,
           dragLive.end,
           dragLive.pos,
-          weapon.dependenciesXml
+          weapon.dependenciesXml || library.skeletonXml || undefined
         );
         onChangeWeapon({ ...weapon, xmlContent: nextXml });
         setStatusMessage({
@@ -678,16 +705,44 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
     e.target.value = '';
   };
 
+  const effectiveDepsXml = weapon.dependenciesXml || library.skeletonXml || undefined;
+
   const handleAutoRepair = () => {
     try {
       const res = repairWeaponXml(weapon.xmlContent, {
         doubleSided: true,
         enrichCustomAttackEdges: true,
+        dependenciesXml: effectiveDepsXml,
       });
       onChangeWeapon({ ...weapon, xmlContent: res.xml });
       setStatusMessage({
         type: 'success',
         text: `Reparo concluído: ${res.convertedStaticNodes} hitbox(es) convertidas para MacroNode, ${res.syncedEdgeNodeAttrs} edge(s) receberam Node1/Node2, ${res.fixedMismatchedEnds} End1/End2 sincronizados, ${res.addedDoubleSided} triângulo(s) com DoubleSided.`,
+      });
+    } catch (err) {
+      setStatusMessage({ type: 'error', text: (err as Error).message });
+    }
+  };
+
+  const handleMergeFromLibrary = () => {
+    const refEntry = sortedLibraryRefs.find((r) => r.id === selectedLibraryRefId);
+    if (!refEntry) return;
+    if (!weapon.xmlContent.trim()) {
+      setStatusMessage({ type: 'error', text: 'Carregue o XML do modelo antes de mesclar uma referência.' });
+      return;
+    }
+    try {
+      const merged = mergeReferenceIntoBaseXml(weapon.xmlContent, refEntry.xmlContent, true);
+      const detected = refEntry.subtype || detectSubtypeFromXml(refEntry.xmlContent);
+      onChangeWeapon({
+        ...weapon,
+        xmlContent: merged,
+        referenceXml: refEntry.xmlContent,
+        subtype: detected || weapon.subtype,
+      });
+      setStatusMessage({
+        type: 'success',
+        text: `Referência "${refEntry.name}" da biblioteca mesclada com sucesso.`,
       });
     } catch (err) {
       setStatusMessage({ type: 'error', text: (err as Error).message });
@@ -709,7 +764,7 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
         selectedEdge.name,
         activeEnd,
         { x, y, z },
-        weapon.dependenciesXml
+        effectiveDepsXml
       );
       onChangeWeapon({ ...weapon, xmlContent: nextXml });
       setStatusMessage({ type: 'success', text: 'Coordenadas atualizadas mantendo MacroNode LCC1..4.' });
@@ -775,11 +830,24 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
             <input type="file" accept=".xml,text/xml" className="hidden" onChange={handleUploadBaseXml} />
           </label>
           <label className="cursor-pointer rounded-md border border-[#2E3545] bg-[#1A1F2A] px-3 py-2 text-xs font-medium text-[#B3BDCE] hover:border-[#465068] hover:text-white transition-colors">
-            + Mesclar Referência
+            + Mesclar Arquivo
             <input type="file" accept=".xml,text/xml" className="hidden" onChange={handleMergeReferenceXml} />
           </label>
-          <label className="cursor-pointer rounded-md border border-[#2E3545] bg-[#1A1F2A] px-3 py-2 text-xs font-medium text-[#B3BDCE] hover:border-[#465068] hover:text-white transition-colors">
-            Skeleton.xml (opcional)
+          <label
+            className="cursor-pointer rounded-md border border-[#2E3545] bg-[#1A1F2A] px-3 py-2 text-xs font-medium text-[#B3BDCE] hover:border-[#465068] hover:text-white transition-colors"
+            title={
+              weapon.dependenciesXml
+                ? 'Esta arma usa um skeleton.xml próprio (clique para trocar)'
+                : library.skeletonXml
+                  ? `Usando skeleton padrão da Biblioteca: ${library.skeletonName || 'skeleton.xml'}`
+                  : 'Opcional: selecione um skeleton.xml para esta arma'
+            }
+          >
+            {weapon.dependenciesXml
+              ? 'Skeleton próprio ✓'
+              : library.skeletonXml
+                ? 'Skeleton: Padrão ✓'
+                : 'Skeleton.xml (opcional)'}
             <input type="file" accept=".xml,text/xml" className="hidden" onChange={handleUploadDependenciesXml} />
           </label>
           <button
@@ -792,6 +860,64 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
             Baixar XML
           </button>
         </div>
+      </div>
+
+      {/* Quick Reference Library Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#242936] bg-[#12151C] px-4 py-3">
+        <div className="flex items-center gap-2.5 text-xs text-[#B3BDCE]">
+          <BookMarked className="h-4 w-4 text-[#E05A47] shrink-0" aria-hidden="true" />
+          <span>
+            {library.references.length > 0
+              ? 'Referência rápida da Biblioteca:'
+              : 'Quer selecionar XMLs de referência e skeleton sem buscar arquivos toda vez?'}
+          </span>
+        </div>
+
+        {library.references.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 flex-1 justify-end min-w-[240px]">
+            <select
+              value={selectedLibraryRefId}
+              onChange={(e) => setSelectedLibraryRefId(e.target.value)}
+              aria-label="Selecionar referência da biblioteca"
+              className="min-w-[220px] max-w-sm rounded-md border border-[#2A303E] bg-[#0C0E12] px-3 py-1.5 font-mono text-xs text-[#ECEFF4] focus:border-[#E05A47] focus:outline-none"
+            >
+              {sortedLibraryRefs.map((ref) => {
+                const isMatch = weapon.subtype && (ref.subtype || '').toLowerCase() === weapon.subtype.toLowerCase();
+                return (
+                  <option key={ref.id} value={ref.id}>
+                    {isMatch ? '★ ' : ''}
+                    {ref.subtype ? `[${ref.subtype}] ` : ''}
+                    {ref.name}
+                  </option>
+                );
+              })}
+            </select>
+            <button
+              type="button"
+              onClick={handleMergeFromLibrary}
+              disabled={!weapon.xmlContent.trim() || !selectedLibraryRefId}
+              className="inline-flex items-center gap-1.5 rounded-md bg-[#E05A47] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#EB6B59] disabled:opacity-40 transition-colors"
+            >
+              <GitMerge className="h-3.5 w-3.5" aria-hidden="true" />
+              Mesclar Referência
+            </button>
+            <button
+              type="button"
+              onClick={onOpenLibrary}
+              className="rounded-md border border-[#2E3545] bg-[#1A1F2A] px-2.5 py-1.5 text-xs text-[#B3BDCE] hover:text-white transition-colors"
+            >
+              Gerenciar
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenLibrary}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#2E3545] bg-[#1A1F2A] px-3 py-1.5 text-xs font-medium text-[#ECEFF4] hover:border-[#465068] transition-colors"
+          >
+            Configurar Pasta na Biblioteca
+          </button>
+        )}
       </div>
 
       {/* Auto-Repair Alert Banner */}
