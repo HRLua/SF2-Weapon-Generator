@@ -32,12 +32,16 @@ Os modelos do Project Eclipse não são malhas estáticas comuns — são cenas 
 
 ## Antes de tudo
 
+> **Dica:** Você pode baixar o projeto inteiro para rodar com Node.js ou baixar apenas o arquivo HTML único offline: [`public/shadow_forge_portable.html`](public/shadow_forge_portable.html).
+
 ### 1. Coloque suas bibliotecas XML (obrigatório na 1ª vez)
 
 O Shadow Forge roda localmente no navegador e não distribui arquivos protegidos do jogo. Antes de converter sua primeira arma, separe da sua pasta do **Gymnast / Project Eclipse**:
 
-1. **`skeleton.xml`** — Obrigatório para o conversor saber onde ficam os nós `Weapon-Node1..4` e os ossos do corpo.
-2. **XMLs de referência (altamente recomendado)** — Armas, elmos ou armaduras originais (`weapon_katana.xml`, etc.) usados como **guia visual 3D** no viewport e referência de subtipo/física.
+1. **`Shadow Fight 2 Assets`** — Necessário para obter os **`.xml`** originais do jogo base e os arquivos do Gymnast.
+   - **Baixe aqui:** [Gymnast Tool Suite — Download Shadow Fight 2 Assets](https://github.com/FlipThoseTitle/Gymnast-Tool-Suite/wiki/Installation)
+2. **`skeleton.xml`** — Obrigatório para o conversor saber onde ficam os nós `Weapon-Node1..4` e os ossos do corpo.
+3. **XMLs de referência (altamente recomendado)** — Armas, elmos ou armaduras originais (`weapon_katana.xml`, etc.) usados como **guia visual 3D** no viewport e referência de subtipo/física.
 
 Após importar na aba **Biblioteca**, tudo fica salvo no `IndexedDB` do navegador. Você também pode clicar em **Exportar HTML já com Biblioteca** para gerar um arquivo `.html` único já com seu `skeleton.xml` e referências embutidos.
 
