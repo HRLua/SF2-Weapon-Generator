@@ -32,6 +32,8 @@ Project Eclipse models are physics-rigged XML scenes (`<Scene>`) rather than raw
 
 ## Before Anything
 
+**You can download the entire project to use in Node.js or download only the html `(public/shadow_forge_portable.html)`**
+
 ### 1. Prepare Your Gymnast XML Library (Mandatory First Step)
 
 Shadow Forge runs offline in your browser and does **not** ship copyrighted game assets. Before creating or converting a model, extract or gather from your Project Eclipse / Gymnast workspace:
