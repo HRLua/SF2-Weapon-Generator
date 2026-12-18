@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { ArrowRight, Coins, Gem, ImagePlus, ShieldAlert, CheckCircle2, Swords } from 'lucide-react';
 import type { Currency, ParsedModelData, WeaponItem } from '../types/mod';
 import { WEAPON_SUBTYPES, weaponIdFromName } from '../lib/subtypes';
-import { fileToDataURL } from '../lib/zipUtils';
+import { cloneFileToMemoryBlob, fileToDataURL } from '../lib/zipUtils';
+import { useI18n } from '../lib/i18n';
 
 interface WeaponShopEditorProps {
   weapon: WeaponItem | null;
@@ -19,6 +20,7 @@ export const WeaponShopEditor: React.FC<WeaponShopEditorProps> = ({
   onGoToModel3D,
   onCreateWeapon,
 }) => {
+  const { t, lang } = useI18n();
   const [lockIdToName, setLockIdToName] = useState(true);
   const [customSubtypeMode, setCustomSubtypeMode] = useState(false);
 
@@ -26,17 +28,14 @@ export const WeaponShopEditor: React.FC<WeaponShopEditorProps> = ({
     return (
       <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-[#2B3242] bg-[#12151C] py-20 px-6 text-center">
         <Swords className="h-10 w-10 text-[#667085] mb-4" aria-hidden="true" />
-        <h2 className="font-display text-xl font-semibold text-[#ECEFF4]">Nenhuma arma selecionada</h2>
-        <p className="mt-2 max-w-md text-sm text-[#8C96A8]">
-          Crie uma nova arma ou importe seu arquivo <span className="font-mono text-[#ECEFF4]">.zip</span> ou{' '}
-          <span className="font-mono text-[#ECEFF4]">.xml</span> na barra lateral para começar.
-        </p>
+        <h2 className="font-display text-xl font-semibold text-[#ECEFF4]">{t('shop.emptyTitle')}</h2>
+        <p className="mt-2 max-w-md text-sm text-[#8C96A8]">{t('shop.emptyDesc')}</p>
         <button
           type="button"
           onClick={onCreateWeapon}
           className="mt-6 rounded-md bg-[#E05A47] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#EB6B59] transition-colors"
         >
-          Criar primeira arma
+          {t('shop.createFirst')}
         </button>
       </div>
     );
@@ -58,10 +57,11 @@ export const WeaponShopEditor: React.FC<WeaponShopEditorProps> = ({
   const handleIconUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const dataUrl = await fileToDataURL(file);
+    const memoryBlob = await cloneFileToMemoryBlob(file);
+    const dataUrl = await fileToDataURL(memoryBlob);
     onChangeWeapon({
       ...weapon,
-      iconBlob: file,
+      iconBlob: memoryBlob,
       iconDataUrl: dataUrl,
       spriteRef: `sprites/${weapon.id}_icon`,
     });
@@ -78,17 +78,15 @@ export const WeaponShopEditor: React.FC<WeaponShopEditorProps> = ({
       {/* Left: Form */}
       <div className="xl:col-span-7 space-y-6">
         <div className="border-b border-[#242936] pb-4">
-          <h1 className="font-display text-2xl font-semibold text-[#ECEFF4]">Configuração da Arma &amp; Loja</h1>
-          <p className="mt-1 text-sm text-[#8C96A8]">
-            Defina como a arma será registrada em <span className="font-mono text-[#B3BDCE]">weapons/weapons.json</span> e exibida na loja do Project Eclipse.
-          </p>
+          <h1 className="font-display text-2xl font-semibold text-[#ECEFF4]">{t('shop.title')}</h1>
+          <p className="mt-1 text-sm text-[#8C96A8]">{t('shop.subtitle')}</p>
         </div>
 
         <div className="rounded-lg border border-[#242936] bg-[#12151C] p-6 space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div>
               <label htmlFor="w-name" className="block text-xs font-medium text-[#B3BDCE] mb-1.5">
-                Nome exibido na loja
+                {t('shop.displayName')}
               </label>
               <input
                 id="w-name"
@@ -96,7 +94,7 @@ export const WeaponShopEditor: React.FC<WeaponShopEditorProps> = ({
                 maxLength={64}
                 value={weapon.name}
                 onChange={(e) => handleNameChange(e.target.value)}
-                placeholder="ex: Black Knives"
+                placeholder={t('shop.namePlaceholder')}
                 className="w-full rounded-md border border-[#2A303E] bg-[#0C0E12] px-3 py-2 text-sm text-[#ECEFF4] focus:border-[#E05A47] focus:outline-none"
               />
             </div>
@@ -104,7 +102,7 @@ export const WeaponShopEditor: React.FC<WeaponShopEditorProps> = ({
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label htmlFor="w-id" className="block text-xs font-medium text-[#B3BDCE]">
-                  ID interno
+                  {t('shop.internalId')}
                 </label>
                 <label className="inline-flex items-center gap-1.5 text-[11px] text-[#8C96A8] cursor-pointer">
                   <input
@@ -113,7 +111,7 @@ export const WeaponShopEditor: React.FC<WeaponShopEditorProps> = ({
                     onChange={(e) => setLockIdToName(e.target.checked)}
                     className="accent-[#E05A47]"
                   />
-                  Auto do nome
+                  {t('shop.autoFromName')}
                 </label>
               </div>
               <input
@@ -139,7 +137,7 @@ export const WeaponShopEditor: React.FC<WeaponShopEditorProps> = ({
 
             <div>
               <label htmlFor="w-subtype" className="block text-xs font-medium text-[#B3BDCE] mb-1.5">
-                Subtype oficial (moveset)
+                {t('shop.subtype')}
               </label>
               <select
                 id="w-subtype"
@@ -159,14 +157,14 @@ export const WeaponShopEditor: React.FC<WeaponShopEditorProps> = ({
                     {s}
                   </option>
                 ))}
-                <option value="__custom__">Personalizado...</option>
+                <option value="__custom__">{t('shop.customOption')}</option>
               </select>
             </div>
 
             {customSubtypeMode || !isKnownSubtype ? (
               <div>
                 <label htmlFor="w-custom-sub" className="block text-xs font-medium text-[#B3BDCE] mb-1.5">
-                  Nome exato do Subtype
+                  {t('shop.customSubtypeLabel')}
                 </label>
                 <input
                   id="w-custom-sub"
@@ -179,14 +177,14 @@ export const WeaponShopEditor: React.FC<WeaponShopEditorProps> = ({
             ) : (
               <div>
                 <label htmlFor="w-tactic" className="block text-xs font-medium text-[#B3BDCE] mb-1.5">
-                  Tactic subtype (opcional)
+                  {t('shop.tacticSubtype')}
                 </label>
                 <input
                   id="w-tactic"
                   type="text"
                   value={weapon.tacticSubtype || ''}
                   onChange={(e) => onChangeWeapon({ ...weapon, tacticSubtype: e.target.value || null })}
-                  placeholder="Igual ao subtype"
+                  placeholder={t('shop.sameAsSubtype')}
                   className="w-full rounded-md border border-[#2A303E] bg-[#0C0E12] px-3 py-2 text-sm text-[#ECEFF4] focus:border-[#E05A47] focus:outline-none"
                 />
               </div>
@@ -196,7 +194,7 @@ export const WeaponShopEditor: React.FC<WeaponShopEditorProps> = ({
           <div className="border-t border-[#242936] pt-5 grid grid-cols-1 sm:grid-cols-4 gap-4">
             <div>
               <label htmlFor="w-level" className="block text-xs font-medium text-[#B3BDCE] mb-1.5">
-                Nível na loja
+                {t('shop.level')}
               </label>
               <input
                 id="w-level"
@@ -213,7 +211,7 @@ export const WeaponShopEditor: React.FC<WeaponShopEditorProps> = ({
 
             <div>
               <label htmlFor="w-price" className="block text-xs font-medium text-[#B3BDCE] mb-1.5">
-                Preço
+                {t('shop.price')}
               </label>
               <input
                 id="w-price"
@@ -228,7 +226,7 @@ export const WeaponShopEditor: React.FC<WeaponShopEditorProps> = ({
 
             <div>
               <label htmlFor="w-currency" className="block text-xs font-medium text-[#B3BDCE] mb-1.5">
-                Moeda
+                {t('shop.currency')}
               </label>
               <select
                 id="w-currency"
@@ -236,14 +234,14 @@ export const WeaponShopEditor: React.FC<WeaponShopEditorProps> = ({
                 onChange={(e) => onChangeWeapon({ ...weapon, currency: e.target.value as Currency })}
                 className="w-full rounded-md border border-[#2A303E] bg-[#0C0E12] px-3 py-2 text-sm text-[#ECEFF4] focus:border-[#E05A47] focus:outline-none"
               >
-                <option value="coins">Coins</option>
-                <option value="gems">Gems</option>
+                <option value="coins">{t('shop.coins')}</option>
+                <option value="gems">{t('shop.gems')}</option>
               </select>
             </div>
 
             <div>
               <label htmlFor="w-damage" className="block text-xs font-medium text-[#B3BDCE] mb-1.5">
-                Dano (opcional)
+                {t('shop.damage')}
               </label>
               <input
                 id="w-damage"
@@ -251,7 +249,7 @@ export const WeaponShopEditor: React.FC<WeaponShopEditorProps> = ({
                 min={0}
                 max={1000000}
                 value={weapon.damage ?? ''}
-                placeholder="Auto"
+                placeholder={t('shop.auto')}
                 onChange={(e) => {
                   const raw = e.target.value.trim();
                   onChangeWeapon({ ...weapon, damage: raw === '' ? null : Number(raw) });
@@ -276,14 +274,14 @@ export const WeaponShopEditor: React.FC<WeaponShopEditorProps> = ({
                 </div>
               )}
               <div>
-                <div className="text-xs font-medium text-[#ECEFF4]">Ícone da arma na loja (PNG)</div>
+                <div className="text-xs font-medium text-[#ECEFF4]">{t('shop.iconTitle')}</div>
                 <div className="text-xs text-[#8C96A8]">
-                  Salvo como <span className="font-mono text-[#B3BDCE]">assets/textures/{weapon.id}_icon.png</span>
+                  {t('shop.iconSavedAs')} <span className="font-mono text-[#B3BDCE]">assets/textures/{weapon.id}_icon.png</span>
                 </div>
               </div>
             </div>
             <label className="cursor-pointer rounded-md border border-[#2E3545] bg-[#1A1F2A] px-3.5 py-2 text-xs font-medium text-[#ECEFF4] hover:border-[#465068] transition-colors">
-              Escolher PNG
+              {t('shop.choosePng')}
               <input type="file" accept="image/png" className="hidden" onChange={handleIconUpload} />
             </label>
           </div>
@@ -294,8 +292,8 @@ export const WeaponShopEditor: React.FC<WeaponShopEditorProps> = ({
       <div className="xl:col-span-5 space-y-6">
         <div className="rounded-lg border border-[#242936] bg-[#12151C] p-6 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-sm font-semibold text-[#ECEFF4]">Prévia na Loja</h2>
-            <span className="text-xs text-[#8C96A8] tabular-nums">Nível {weapon.level}</span>
+            <h2 className="font-display text-sm font-semibold text-[#ECEFF4]">{t('shop.previewTitle')}</h2>
+            <span className="text-xs text-[#8C96A8] tabular-nums">{t('shop.previewLevel', { n: weapon.level })}</span>
           </div>
 
           <div className="rounded-md border border-[#2A303E] bg-[#0C0E12] p-5 flex items-center gap-4">
@@ -313,13 +311,13 @@ export const WeaponShopEditor: React.FC<WeaponShopEditorProps> = ({
             )}
 
             <div className="min-w-0 flex-1 space-y-1.5">
-              <div className="truncate font-display text-lg font-semibold text-[#ECEFF4]">{weapon.name || 'Sem nome'}</div>
+              <div className="truncate font-display text-lg font-semibold text-[#ECEFF4]">{weapon.name || t('shop.unnamed')}</div>
               <div className="text-xs text-[#8C96A8] flex items-center gap-2">
                 <span>{weapon.subtype}</span>
                 {weapon.damage !== null && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="tabular-nums">Dano {weapon.damage}</span>
+                    <span className="tabular-nums">{t('shop.damageVal', { n: weapon.damage })}</span>
                   </>
                 )}
               </div>
@@ -327,34 +325,32 @@ export const WeaponShopEditor: React.FC<WeaponShopEditorProps> = ({
                 {weapon.currency === 'gems' ? (
                   <>
                     <Gem className="h-4 w-4 text-[#38BDF8]" aria-hidden="true" />
-                    <span className="text-[#ECEFF4]">{weapon.price.toLocaleString('pt-BR')}</span>
-                    <span className="text-xs font-normal text-[#8C96A8]">gems</span>
+                    <span className="text-[#ECEFF4]">{weapon.price.toLocaleString(lang)}</span>
+                    <span className="text-xs font-normal text-[#8C96A8]">{t('shop.gems').toLowerCase()}</span>
                   </>
                 ) : (
                   <>
                     <Coins className="h-4 w-4 text-[#F59E0B]" aria-hidden="true" />
-                    <span className="text-[#ECEFF4]">{weapon.price.toLocaleString('pt-BR')}</span>
-                    <span className="text-xs font-normal text-[#8C96A8]">coins</span>
+                    <span className="text-[#ECEFF4]">{weapon.price.toLocaleString(lang)}</span>
+                    <span className="text-xs font-normal text-[#8C96A8]">{t('shop.coins').toLowerCase()}</span>
                   </>
                 )}
               </div>
             </div>
           </div>
 
-          <p className="text-xs text-[#8C96A8] leading-relaxed">
-            Dica: para testar imediatamente sem precisar subir de nível no save, mantenha o <strong className="text-[#ECEFF4]">Nível na loja</strong> em <span className="font-mono text-[#ECEFF4]">1</span>.
-          </p>
+          <p className="text-xs text-[#8C96A8] leading-relaxed">{t('shop.levelTip')}</p>
         </div>
 
         <div className="rounded-lg border border-[#242936] bg-[#12151C] p-6 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-sm font-semibold text-[#ECEFF4]">Estado do Modelo 3D</h2>
+            <h2 className="font-display text-sm font-semibold text-[#ECEFF4]">{t('shop.modelStatusTitle')}</h2>
             <span className="font-mono text-xs text-[#8C96A8]">{weapon.modelPath}</span>
           </div>
 
           {!weapon.xmlContent.trim() ? (
             <div className="rounded-md border border-[#F59E0B]/30 bg-[#F59E0B]/5 p-4 text-xs text-[#FCD34D]">
-              Nenhum XML de modelo carregado ainda. Importe o XML exportado do Blender/Gymnast na aba Modelo 3D.
+              {t('shop.noXmlYet')}
             </div>
           ) : parsedModel?.error ? (
             <div className="rounded-md border border-[#EF4444]/30 bg-[#EF4444]/5 p-4 text-xs text-[#FCA5A5]">
@@ -367,33 +363,31 @@ export const WeaponShopEditor: React.FC<WeaponShopEditorProps> = ({
                   <div className="font-mono text-base font-semibold text-[#ECEFF4] tabular-nums">
                     {parsedModel?.nodes.length || 0}
                   </div>
-                  <div className="text-[11px] text-[#8C96A8]">Nodes</div>
+                  <div className="text-[11px] text-[#8C96A8]">{t('shop.nodes')}</div>
                 </div>
                 <div className="rounded-md border border-[#242936] bg-[#0C0E12] py-2.5 px-2">
                   <div className="font-mono text-base font-semibold text-[#ECEFF4] tabular-nums">
                     {parsedModel?.edges.filter((e) => e.attack).length || 0}
                   </div>
-                  <div className="text-[11px] text-[#8C96A8]">Attack Edges</div>
+                  <div className="text-[11px] text-[#8C96A8]">{t('shop.attackEdges')}</div>
                 </div>
                 <div className="rounded-md border border-[#242936] bg-[#0C0E12] py-2.5 px-2">
                   <div className="font-mono text-base font-semibold text-[#ECEFF4] tabular-nums">
                     {parsedModel?.triangles.length || 0}
                   </div>
-                  <div className="text-[11px] text-[#8C96A8]">Triângulos</div>
+                  <div className="text-[11px] text-[#8C96A8]">{t('shop.triangles')}</div>
                 </div>
               </div>
 
               {xmlIssueCount > 0 ? (
                 <div className="flex items-start gap-2.5 rounded-md border border-[#F59E0B]/30 bg-[#F59E0B]/5 p-3 text-xs text-[#FCD34D]">
                   <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>
-                    Detectamos <strong>{xmlIssueCount}</strong> problema(s) de estrutura XML que podem bugar o jogo. Abra o editor 3D para reparar em 1 clique.
-                  </span>
+                  <span>{t('shop.issuesFound', { n: xmlIssueCount })}</span>
                 </div>
               ) : (
                 <div className="flex items-center gap-2 rounded-md border border-[#22C55E]/30 bg-[#22C55E]/5 p-3 text-xs text-[#86EFAC]">
                   <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>XML validado: MacroNodes e Edges sincronizados.</span>
+                  <span>{t('shop.xmlValidated')}</span>
                 </div>
               )}
             </div>
@@ -404,7 +398,7 @@ export const WeaponShopEditor: React.FC<WeaponShopEditorProps> = ({
             onClick={onGoToModel3D}
             className="w-full inline-flex items-center justify-center gap-2 rounded-md border border-[#2E3545] bg-[#1A1F2A] px-4 py-2.5 text-xs font-semibold text-[#ECEFF4] hover:border-[#465068] transition-colors"
           >
-            Abrir Modelo 3D &amp; Hitboxes
+            {t('shop.open3d')}
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>

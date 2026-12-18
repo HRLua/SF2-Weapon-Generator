@@ -167,6 +167,42 @@ export function fileToDataURL(blob: Blob): Promise<string> {
   });
 }
 
+export async function cloneFileToMemoryBlob(file: Blob): Promise<Blob> {
+  const buf = await file.arrayBuffer();
+  return new Blob([buf], { type: file.type || 'image/png' });
+}
+
+function dataUrlToUint8Array(dataUrl: string | null | undefined): Uint8Array | null {
+  if (!dataUrl || !dataUrl.startsWith('data:')) return null;
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx < 0) return null;
+  const header = dataUrl.slice(0, commaIdx);
+  const body = dataUrl.slice(commaIdx + 1);
+  if (/;base64/i.test(header)) {
+    const bin = atob(body);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    return bytes;
+  }
+  return new TextEncoder().encode(decodeURIComponent(body));
+}
+
+async function readBlobOrDataUrlBytes(
+  blob: Blob | null | undefined,
+  dataUrl: string | null | undefined
+): Promise<Uint8Array | null> {
+  if (blob) {
+    try {
+      return new Uint8Array(await blob.arrayBuffer());
+    } catch {
+      // Fallback to in-memory DataURL on Android when temporary content:// permission expires
+    }
+  }
+  return dataUrlToUint8Array(dataUrl);
+}
+
 function tomlQuote(s: string): string {
   return JSON.stringify(String(s ?? ''));
 }
@@ -476,19 +512,21 @@ export async function buildModZipBlob(
   }
   fileMap.set(config.weaponJsonPath || 'weapons/weapons.json', encoder.encode(generateWeaponsJson(config, weapons)));
 
-  if (config.modIconBlob) {
-    fileMap.set('icon.png', new Uint8Array(await config.modIconBlob.arrayBuffer()));
+  const modIconBytes = await readBlobOrDataUrlBytes(config.modIconBlob, config.modIconDataUrl);
+  if (modIconBytes) {
+    fileMap.set('icon.png', modIconBytes);
   }
 
   for (const w of weapons) {
     if (w.xmlContent) {
       fileMap.set(w.xmlPath || `assets/models/${w.id}.xml`, encoder.encode(w.xmlContent));
     }
-    if (w.iconBlob) {
+    const weaponIconBytes = await readBlobOrDataUrlBytes(w.iconBlob, w.iconDataUrl);
+    if (weaponIconBytes) {
       const spriteStem = (w.spriteRef || `sprites/${w.id}_icon`).replace(/^sprites\//, '');
       const texPath = `assets/textures/${w.id}_icon.png`;
       const spritePath = `assets/sprites/${spriteStem}.asset`;
-      fileMap.set(texPath, new Uint8Array(await w.iconBlob.arrayBuffer()));
+      fileMap.set(texPath, weaponIconBytes);
       fileMap.set(
         spritePath,
         encoder.encode(generateSpriteAssetContent(w.id, config.assetTextureHasPngExt))

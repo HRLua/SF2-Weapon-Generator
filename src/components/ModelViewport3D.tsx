@@ -15,13 +15,16 @@ import {
 import type { GymnastLibraryState, ParsedEdge3D, ParsedModelData, WeaponItem } from '../types/mod';
 import {
   mergeReferenceIntoBaseXml,
+  parseModelData,
   repairWeaponXml,
   safeXmlDoc,
   updateAttackEdgeEndpoint,
   updateEdgeCombatProps,
   type Vec3,
 } from '../lib/eclipseXml';
+import { useI18n } from '../lib/i18n';
 import { detectSubtypeFromXml } from '../lib/subtypes';
+import { ReferenceSearchPicker } from './ReferenceSearchPicker';
 
 interface ModelViewport3DProps {
   weapon: WeaponItem | null;
@@ -79,6 +82,7 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
   onCreateFromXml,
   onOpenLibrary,
 }) => {
+  const { t, lang } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const frameRef = useRef<ViewportFrame | null>(null);
 
@@ -91,9 +95,11 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
     projection: 'ortho',
   });
 
+  const [showGrid, setShowGrid] = useState(true);
   const [showMesh, setShowMesh] = useState(true);
   const [showEdges, setShowEdges] = useState(true);
   const [showNodes, setShowNodes] = useState(false);
+  const [showRefMesh, setShowRefMesh] = useState(true);
 
   const [selectedEdgeName, setSelectedEdgeName] = useState<string>('');
   const [activeEnd, setActiveEnd] = useState<'a' | 'b'>('a');
@@ -116,7 +122,7 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
   const [posZ, setPosZ] = useState('');
 
   const dragStateRef = useRef<{
-    mode: 'orbit' | 'pan' | 'edge-drag' | 'select' | null;
+    mode: 'orbit' | 'pan' | 'zoom' | 'edge-drag' | 'select' | null;
     lastX: number;
     lastY: number;
     startX: number;
@@ -163,6 +169,21 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
       setSelectedLibraryRefId(sortedLibraryRefs[0].id);
     }
   }, [sortedLibraryRefs, selectedLibraryRefId]);
+
+  const selectedLibraryRef = useMemo(
+    () => sortedLibraryRefs.find((r) => r.id === selectedLibraryRefId) || null,
+    [sortedLibraryRefs, selectedLibraryRefId]
+  );
+
+  const effectiveRefXml = selectedLibraryRef?.xmlContent || weapon?.referenceXml || null;
+
+  const parsedRefModel = useMemo(
+    () =>
+      effectiveRefXml
+        ? parseModelData(effectiveRefXml, weapon?.dependenciesXml || library.skeletonXml || undefined)
+        : null,
+    [effectiveRefXml, weapon?.dependenciesXml, library.skeletonXml]
+  );
 
   const selectedEdge = useMemo(
     () => attackEdges.find((e) => e.name === selectedEdgeName) || null,
@@ -212,26 +233,48 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
 
-    // Subtle spatial floor grid
-    ctx.save();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
-    ctx.lineWidth = 1;
-    for (let i = -5; i <= 5; i++) {
-      ctx.beginPath();
-      ctx.moveTo(cssW / 2 + i * 34, cssH * 0.65);
-      ctx.lineTo(cssW / 2 + i * 68, cssH * 0.96);
-      ctx.stroke();
-    }
-    for (let j = 0; j < 7; j++) {
-      const y = cssH * 0.65 + j * j * 4.2;
-      ctx.beginPath();
-      ctx.moveTo(cssW * 0.1, y);
-      ctx.lineTo(cssW * 0.9, y);
-      ctx.stroke();
-    }
-    ctx.restore();
-
     if (!weapon?.xmlContent.trim() || !parsedModel || parsedModel.error || !parsedModel.nodes.length) {
+      if (showGrid) {
+        const cosY0 = Math.cos(view.yaw);
+        const sinY0 = Math.sin(view.yaw);
+        const cosP0 = Math.cos(view.pitch);
+        const sinP0 = Math.sin(view.pitch);
+        const scale0 = Math.min(cssW, cssH) * 0.004 * view.zoom;
+        const proj0 = (px: number, py: number, pz: number) => {
+          const rx = px * cosY0 + pz * sinY0;
+          const rz = -px * sinY0 + pz * cosY0;
+          const ry = py * cosP0 - rz * sinP0;
+          const depth = py * sinP0 + rz * cosP0;
+          const persp = view.projection === 'perspective' ? 400 / Math.max(400 + depth, 40) : 1;
+          return {
+            x: cssW / 2 + view.panX + rx * scale0 * persp,
+            y: cssH / 2 + view.panY - ry * scale0 * persp,
+          };
+        };
+        ctx.save();
+        for (let i = -6; i <= 6; i++) {
+          const off = i * 16;
+          const isCenter = i === 0;
+          const a = proj0(off, -40, -96);
+          const b = proj0(off, -40, 96);
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.strokeStyle = isCenter ? 'rgba(56, 189, 248, 0.35)' : 'rgba(255, 255, 255, 0.07)';
+          ctx.lineWidth = isCenter ? 1.4 : 1;
+          ctx.stroke();
+
+          const c = proj0(-96, -40, off);
+          const d = proj0(96, -40, off);
+          ctx.beginPath();
+          ctx.moveTo(c.x, c.y);
+          ctx.lineTo(d.x, d.y);
+          ctx.strokeStyle = isCenter ? 'rgba(239, 68, 68, 0.35)' : 'rgba(255, 255, 255, 0.07)';
+          ctx.lineWidth = isCenter ? 1.4 : 1;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
       frameRef.current = null;
       return;
     }
@@ -250,6 +293,10 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
     let fitNodes = parsedModel.nodes.filter((n) => geometryNames.has(n.name));
     if (!fitNodes.length) fitNodes = parsedModel.nodes;
 
+    const hasRefOverlay = Boolean(
+      showRefMesh && parsedRefModel && !parsedRefModel.error && parsedRefModel.nodes.length
+    );
+
     const min: [number, number, number] = [Infinity, Infinity, Infinity];
     const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
     for (const p of fitNodes) {
@@ -257,6 +304,30 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
       for (let i = 0; i < 3; i++) {
         min[i] = Math.min(min[i], coords[i]);
         max[i] = Math.max(max[i], coords[i]);
+      }
+    }
+    if (hasRefOverlay && parsedRefModel) {
+      const refGeomNames = new Set<string>();
+      for (const tri of parsedRefModel.triangles) {
+        refGeomNames.add(tri.a.name);
+        refGeomNames.add(tri.b.name);
+        refGeomNames.add(tri.c.name);
+      }
+      for (const edge of parsedRefModel.edges) {
+        if (edge.attack) {
+          refGeomNames.add(edge.a);
+          refGeomNames.add(edge.b);
+        }
+      }
+      const refFitNodes = refGeomNames.size
+        ? parsedRefModel.nodes.filter((n) => refGeomNames.has(n.name))
+        : parsedRefModel.nodes;
+      for (const p of refFitNodes) {
+        const coords = [p.x, p.y, p.z];
+        for (let i = 0; i < 3; i++) {
+          min[i] = Math.min(min[i], coords[i]);
+          max[i] = Math.max(max[i], coords[i]);
+        }
       }
     }
 
@@ -300,9 +371,106 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
       };
     };
 
+    // True 3D-projected Blender floor grid on y = min[1]
+    if (showGrid) {
+      const floorY = min[1];
+      const gridHalf = Math.max(span * 0.85, 40);
+      const gridSteps = 7;
+      ctx.save();
+      for (let i = -gridSteps; i <= gridSteps; i++) {
+        const off = (i / gridSteps) * gridHalf;
+        const isCenter = i === 0;
+
+        const pa = project({ x: center[0] + off, y: floorY, z: center[2] - gridHalf });
+        const pb = project({ x: center[0] + off, y: floorY, z: center[2] + gridHalf });
+        ctx.beginPath();
+        ctx.moveTo(pa.x, pa.y);
+        ctx.lineTo(pb.x, pb.y);
+        ctx.strokeStyle = isCenter ? 'rgba(56, 189, 248, 0.36)' : 'rgba(148, 163, 184, 0.12)';
+        ctx.lineWidth = isCenter ? 1.4 : 1;
+        ctx.stroke();
+
+        const pc = project({ x: center[0] - gridHalf, y: floorY, z: center[2] + off });
+        const pd = project({ x: center[0] + gridHalf, y: floorY, z: center[2] + off });
+        ctx.beginPath();
+        ctx.moveTo(pc.x, pc.y);
+        ctx.lineTo(pd.x, pd.y);
+        ctx.strokeStyle = isCenter ? 'rgba(239, 68, 68, 0.36)' : 'rgba(148, 163, 184, 0.12)';
+        ctx.lineWidth = isCenter ? 1.4 : 1;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     const projected = new Map<string, ProjectedPoint>();
     for (const n of parsedModel.nodes) {
       projected.set(n.name, project(n));
+    }
+
+    // Reference XML 3D translucent overlay
+    if (hasRefOverlay && parsedRefModel) {
+      const refProjected = new Map<string, ProjectedPoint>();
+      for (const n of parsedRefModel.nodes) {
+        refProjected.set(n.name, project(n));
+      }
+
+      if (parsedRefModel.triangles.length) {
+        const refPolys = parsedRefModel.triangles
+          .map((tri) => {
+            const pa = refProjected.get(tri.a.name);
+            const pb = refProjected.get(tri.b.name);
+            const pc = refProjected.get(tri.c.name);
+            if (!pa || !pb || !pc) return null;
+            return { pts: [pa, pb, pc], z: (pa.z + pb.z + pc.z) / 3 };
+          })
+          .filter((x): x is { pts: ProjectedPoint[]; z: number } => x !== null)
+          .sort((a, b) => b.z - a.z);
+
+        for (const poly of refPolys) {
+          const [a, b, c] = poly.pts;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.lineTo(c.x, c.y);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(34, 211, 238, 0.12)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+          ctx.lineWidth = 0.65;
+          ctx.stroke();
+        }
+      } else {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+        ctx.lineWidth = 1;
+        for (const edge of parsedRefModel.edges) {
+          if (edge.attack) continue;
+          const pa = refProjected.get(edge.a);
+          const pb = refProjected.get(edge.b);
+          if (!pa || !pb) continue;
+          ctx.beginPath();
+          ctx.moveTo(pa.x, pa.y);
+          ctx.lineTo(pb.x, pb.y);
+          ctx.stroke();
+        }
+      }
+
+      const refAttackEdges = parsedRefModel.edges.filter((e) => e.attack);
+      if (refAttackEdges.length) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        for (const edge of refAttackEdges) {
+          const pa = refProjected.get(edge.a);
+          const pb = refProjected.get(edge.b);
+          if (!pa || !pb) continue;
+          ctx.beginPath();
+          ctx.moveTo(pa.x, pa.y);
+          ctx.lineTo(pb.x, pb.y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
 
     // Mesh triangles
@@ -462,7 +630,7 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
       hitSegments,
       handles,
     };
-  }, [weapon?.xmlContent, parsedModel, attackEdges, view, showMesh, showEdges, showNodes, selectedEdgeName, selectedEdge, activeEnd, dragLive]);
+  }, [weapon?.xmlContent, parsedModel, parsedRefModel, showGrid, showRefMesh, attackEdges, view, showMesh, showEdges, showNodes, selectedEdgeName, selectedEdge, activeEnd, dragLive]);
 
   useEffect(() => {
     const id = requestAnimationFrame(drawCanvas);
@@ -475,18 +643,62 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
     return () => window.removeEventListener('resize', onResize);
   }, [drawCanvas]);
 
+  // Blender-style keyboard shortcuts: 1=Front, 3=Side, 7=Top, 5=Ortho/Persp, .=Reset
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+      ) {
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === '1' || e.code === 'Numpad1') {
+        e.preventDefault();
+        setView((v) => ({ ...v, yaw: 0, pitch: 0, panX: 0, panY: 0 }));
+      } else if (e.key === '3' || e.code === 'Numpad3') {
+        e.preventDefault();
+        setView((v) => ({ ...v, yaw: Math.PI / 2, pitch: 0, panX: 0, panY: 0 }));
+      } else if (e.key === '7' || e.code === 'Numpad7') {
+        e.preventDefault();
+        setView((v) => ({ ...v, yaw: 0, pitch: -Math.PI / 2 + 0.001, panX: 0, panY: 0 }));
+      } else if (e.key === '5' || e.code === 'Numpad5') {
+        e.preventDefault();
+        setView((v) => ({ ...v, projection: v.projection === 'ortho' ? 'perspective' : 'ortho' }));
+      } else if (e.key === '.' || e.code === 'NumpadDecimal' || e.key === 'Home') {
+        e.preventDefault();
+        setView({ yaw: -0.58, pitch: 0.2, zoom: 1, panX: 0, panY: 0, projection: 'ortho' });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     const frame = frameRef.current;
     if (!canvas || !frame || !parsedModel) return;
+    if (e.button === 1) e.preventDefault();
     canvas.setPointerCapture(e.pointerId);
 
-    const pan = e.button === 1 || e.button === 2 || e.shiftKey;
+    // Blender controls: MMB = Orbit, Shift+MMB / RMB / Shift+LMB = Pan, Ctrl+MMB = Zoom
+    const navMode: 'orbit' | 'pan' | 'zoom' | null =
+      e.button === 1
+        ? e.ctrlKey
+          ? 'zoom'
+          : e.shiftKey
+            ? 'pan'
+            : 'orbit'
+        : e.button === 2 || (e.button === 0 && e.shiftKey)
+          ? 'pan'
+          : null;
+
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
 
-    if (!pan && e.button === 0) {
+    if (!navMode && e.button === 0) {
       const handle = [...frame.handles].reverse().find((h) => Math.hypot(h.x - x, h.y - y) < 15);
       if (handle) {
         const edge = parsedModel.edges.find((ed) => ed.name === handle.edgeName);
@@ -528,7 +740,7 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
     }
 
     dragStateRef.current = {
-      mode: pan ? 'pan' : 'orbit',
+      mode: navMode || 'orbit',
       lastX: e.clientX,
       lastY: e.clientY,
       startX: e.clientX,
@@ -586,8 +798,15 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
         panX: prev.panX + dx,
         panY: prev.panY + dy,
       }));
+    } else if (st.mode === 'zoom') {
+      setView((prev) => ({
+        ...prev,
+        zoom: Math.max(0.05, Math.min(30, prev.zoom * Math.exp(-dy * 0.01))),
+      }));
     }
   };
+
+  const L = (pt: string, en: string, ru: string) => (lang === 'en' ? en : lang === 'ru' ? ru : pt);
 
   const commitDrag = () => {
     const st = dragStateRef.current;
@@ -603,7 +822,11 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
         onChangeWeapon({ ...weapon, xmlContent: nextXml });
         setStatusMessage({
           type: 'success',
-          text: `Ponto ${dragLive.end.toUpperCase()} salvo como MacroNode vinculado a Weapon-Node1..4.`,
+          text: L(
+            `Ponto ${dragLive.end.toUpperCase()} salvo como MacroNode vinculado a Weapon-Node1..4.`,
+            `Point ${dragLive.end.toUpperCase()} saved as a MacroNode bound to Weapon-Node1..4.`,
+            `Точка ${dragLive.end.toUpperCase()} сохранена как MacroNode с привязкой к Weapon-Node1..4.`
+          ),
         });
       } catch (err) {
         setStatusMessage({ type: 'error', text: (err as Error).message });
@@ -625,12 +848,12 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
     return (
       <div className="rounded-lg border border-dashed border-[#2B3242] bg-[#12151C] p-12 text-center">
         <FileCode2 className="mx-auto h-10 w-10 text-[#667085] mb-3" aria-hidden="true" />
-        <h2 className="font-display text-lg font-semibold text-[#ECEFF4]">Importe um XML para visualizar em 3D</h2>
+        <h2 className="font-display text-lg font-semibold text-[#ECEFF4]">{t('m3d.emptyTitle')}</h2>
         <p className="mt-1 text-sm text-[#8C96A8]">
-          Você pode carregar o XML exportado do Blender/Gymnast direto e o Shadow Forge cria a arma automaticamente.
+          {t('m3d.emptyDesc')}
         </p>
         <label className="mt-5 inline-flex cursor-pointer items-center gap-2 rounded-md bg-[#E05A47] px-4 py-2 text-xs font-semibold text-white hover:bg-[#EB6B59]">
-          Selecionar arquivo .XML
+          {t('m3d.pickXmlFile')}
           <input
             type="file"
             accept=".xml,text/xml"
@@ -661,7 +884,14 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
         xmlContent: txt,
         subtype: detected || weapon.subtype,
       });
-      setStatusMessage({ type: 'success', text: `Modelo "${file.name}" carregado.` });
+      setStatusMessage({
+        type: 'success',
+        text: L(
+          `Modelo "${file.name}" carregado.`,
+          `Model "${file.name}" loaded.`,
+          `Модель «${file.name}» загружена.`
+        ),
+      });
     });
     e.target.value = '';
   };
@@ -681,7 +911,11 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
         });
         setStatusMessage({
           type: 'success',
-          text: `Nós e edges de ancoragem de "${file.name}" mesclados com sucesso.`,
+          text: L(
+            `Nós e edges de ancoragem de "${file.name}" mesclados com sucesso.`,
+            `Anchor nodes and edges from "${file.name}" merged successfully.`,
+            `Узлы и рёбра привязки из «${file.name}» успешно объединены.`
+          ),
         });
       } catch (err) {
         setStatusMessage({ type: 'error', text: (err as Error).message });
@@ -700,7 +934,14 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
         return;
       }
       onChangeWeapon({ ...weapon, dependenciesXml: txt });
-      setStatusMessage({ type: 'success', text: `Skeleton "${file.name}" carregado para prévia.` });
+      setStatusMessage({
+        type: 'success',
+        text: L(
+          `Skeleton "${file.name}" carregado para prévia.`,
+          `Skeleton "${file.name}" loaded for preview.`,
+          `Skeleton «${file.name}» загружен для предпросмотра.`
+        ),
+      });
     });
     e.target.value = '';
   };
@@ -717,7 +958,11 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
       onChangeWeapon({ ...weapon, xmlContent: res.xml });
       setStatusMessage({
         type: 'success',
-        text: `Reparo concluído: ${res.convertedStaticNodes} hitbox(es) convertidas para MacroNode, ${res.syncedEdgeNodeAttrs} edge(s) receberam Node1/Node2, ${res.fixedMismatchedEnds} End1/End2 sincronizados, ${res.addedDoubleSided} triângulo(s) com DoubleSided.`,
+        text: L(
+          `Reparo concluído: ${res.convertedStaticNodes} hitbox(es) convertidas para MacroNode, ${res.syncedEdgeNodeAttrs} edge(s) receberam Node1/Node2, ${res.fixedMismatchedEnds} End1/End2 sincronizados, ${res.addedDoubleSided} triângulo(s) com DoubleSided.`,
+          `Repair complete: ${res.convertedStaticNodes} hitbox(es) converted to MacroNode, ${res.syncedEdgeNodeAttrs} edge(s) synced Node1/Node2, ${res.fixedMismatchedEnds} End1/End2 fixed, ${res.addedDoubleSided} triangle(s) marked DoubleSided.`,
+          `Исправление завершено: ${res.convertedStaticNodes} хитбокс(ов) -> MacroNode, ${res.syncedEdgeNodeAttrs} рёбер (Node1/Node2), ${res.fixedMismatchedEnds} End1/End2, ${res.addedDoubleSided} треуг. с DoubleSided.`
+        ),
       });
     } catch (err) {
       setStatusMessage({ type: 'error', text: (err as Error).message });
@@ -728,7 +973,14 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
     const refEntry = sortedLibraryRefs.find((r) => r.id === selectedLibraryRefId);
     if (!refEntry) return;
     if (!weapon.xmlContent.trim()) {
-      setStatusMessage({ type: 'error', text: 'Carregue o XML do modelo antes de mesclar uma referência.' });
+      setStatusMessage({
+        type: 'error',
+        text: L(
+          'Carregue o XML do modelo antes de mesclar uma referência.',
+          'Load the model XML before merging a reference.',
+          'Сначала загрузите XML модели перед слиянием эталона.'
+        ),
+      });
       return;
     }
     try {
@@ -742,7 +994,11 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
       });
       setStatusMessage({
         type: 'success',
-        text: `Referência "${refEntry.name}" da biblioteca mesclada com sucesso.`,
+        text: L(
+          `Referência "${refEntry.name}" da biblioteca mesclada com sucesso.`,
+          `Library reference "${refEntry.name}" merged successfully.`,
+          `Эталон «${refEntry.name}» из библиотеки успешно объединён.`
+        ),
       });
     } catch (err) {
       setStatusMessage({ type: 'error', text: (err as Error).message });
@@ -755,7 +1011,14 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
     const y = Number(posY);
     const z = Number(posZ);
     if (![x, y, z].every(Number.isFinite)) {
-      setStatusMessage({ type: 'error', text: 'Digite coordenadas numéricas válidas.' });
+      setStatusMessage({
+        type: 'error',
+        text: L(
+          'Digite coordenadas numéricas válidas.',
+          'Enter valid numeric coordinates.',
+          'Введите корректные числовые координаты.'
+        ),
+      });
       return;
     }
     try {
@@ -767,7 +1030,14 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
         effectiveDepsXml
       );
       onChangeWeapon({ ...weapon, xmlContent: nextXml });
-      setStatusMessage({ type: 'success', text: 'Coordenadas atualizadas mantendo MacroNode LCC1..4.' });
+      setStatusMessage({
+        type: 'success',
+        text: L(
+          'Coordenadas atualizadas mantendo MacroNode LCC1..4.',
+          'Coordinates updated while preserving MacroNode LCC1..4.',
+          'Координаты обновлены с сохранением MacroNode LCC1..4.'
+        ),
+      });
     } catch (err) {
       setStatusMessage({ type: 'error', text: (err as Error).message });
     }
@@ -787,7 +1057,14 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
       if (edgeRename.trim() && edgeRename.trim() !== selectedEdge.name) {
         setSelectedEdgeName(edgeRename.trim());
       }
-      setStatusMessage({ type: 'success', text: 'Atributos de combate da Attack Edge atualizados.' });
+      setStatusMessage({
+        type: 'success',
+        text: L(
+          'Atributos de combate da Attack Edge atualizados.',
+          'Attack Edge combat properties updated.',
+          'Боевые свойства Attack Edge обновлены.'
+        ),
+      });
     } catch (err) {
       setStatusMessage({ type: 'error', text: (err as Error).message });
     }
@@ -819,35 +1096,29 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
       {/* Top Action & XML Sources Strip */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#242936] pb-4">
         <div>
-          <h1 className="font-display text-2xl font-semibold text-[#ECEFF4]">Modelo 3D &amp; Hitboxes — {weapon.name}</h1>
+          <h1 className="font-display text-2xl font-semibold text-[#ECEFF4]">{t('m3d.title')} — {weapon.name}</h1>
           <p className="mt-0.5 text-xs text-[#8C96A8]">
-            Alinha automaticamente o modelo com as Attack Edges via reconstrução <span className="font-mono text-[#B3BDCE]">MacroNode</span> (mesmo sem <span className="font-mono text-[#B3BDCE]">skeleton.xml</span>).
+            {t('m3d.subtitle')}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <label className="cursor-pointer rounded-md border border-[#2E3545] bg-[#1A1F2A] px-3 py-2 text-xs font-medium text-[#ECEFF4] hover:border-[#465068] transition-colors">
-            Trocar XML do Modelo
+            {t('m3d.changeXml')}
             <input type="file" accept=".xml,text/xml" className="hidden" onChange={handleUploadBaseXml} />
           </label>
           <label className="cursor-pointer rounded-md border border-[#2E3545] bg-[#1A1F2A] px-3 py-2 text-xs font-medium text-[#B3BDCE] hover:border-[#465068] hover:text-white transition-colors">
-            + Mesclar Arquivo
+            {t('m3d.mergeRef')}
             <input type="file" accept=".xml,text/xml" className="hidden" onChange={handleMergeReferenceXml} />
           </label>
           <label
             className="cursor-pointer rounded-md border border-[#2E3545] bg-[#1A1F2A] px-3 py-2 text-xs font-medium text-[#B3BDCE] hover:border-[#465068] hover:text-white transition-colors"
-            title={
-              weapon.dependenciesXml
-                ? 'Esta arma usa um skeleton.xml próprio (clique para trocar)'
-                : library.skeletonXml
-                  ? `Usando skeleton padrão da Biblioteca: ${library.skeletonName || 'skeleton.xml'}`
-                  : 'Opcional: selecione um skeleton.xml para esta arma'
-            }
+            title={library.skeletonName || 'skeleton.xml'}
           >
             {weapon.dependenciesXml
-              ? 'Skeleton próprio ✓'
+              ? t('m3d.skelOwn')
               : library.skeletonXml
-                ? 'Skeleton: Padrão ✓'
-                : 'Skeleton.xml (opcional)'}
+                ? t('m3d.skelDefault')
+                : t('m3d.skelOptional')}
             <input type="file" accept=".xml,text/xml" className="hidden" onChange={handleUploadDependenciesXml} />
           </label>
           <button
@@ -857,7 +1128,7 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
             className="inline-flex items-center gap-1.5 rounded-md border border-[#2E3545] bg-[#14171E] px-3 py-2 text-xs font-medium text-[#ECEFF4] hover:border-[#465068] disabled:opacity-40"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            Baixar XML
+            {t('m3d.downloadXml')}
           </button>
         </div>
       </div>
@@ -868,30 +1139,20 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
           <BookMarked className="h-4 w-4 text-[#E05A47] shrink-0" aria-hidden="true" />
           <span>
             {library.references.length > 0
-              ? 'Referência rápida da Biblioteca:'
-              : 'Quer selecionar XMLs de referência e skeleton sem buscar arquivos toda vez?'}
+              ? t('m3d.quickRef')
+              : t('m3d.quickRefEmpty')}
           </span>
         </div>
 
         {library.references.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-2 flex-1 justify-end min-w-[240px]">
-            <select
+          <div className="flex flex-wrap items-center gap-2 flex-1 justify-end min-w-[260px]">
+            <ReferenceSearchPicker
+              references={library.references}
               value={selectedLibraryRefId}
-              onChange={(e) => setSelectedLibraryRefId(e.target.value)}
-              aria-label="Selecionar referência da biblioteca"
-              className="min-w-[220px] max-w-sm rounded-md border border-[#2A303E] bg-[#0C0E12] px-3 py-1.5 font-mono text-xs text-[#ECEFF4] focus:border-[#E05A47] focus:outline-none"
-            >
-              {sortedLibraryRefs.map((ref) => {
-                const isMatch = weapon.subtype && (ref.subtype || '').toLowerCase() === weapon.subtype.toLowerCase();
-                return (
-                  <option key={ref.id} value={ref.id}>
-                    {isMatch ? '★ ' : ''}
-                    {ref.subtype ? `[${ref.subtype}] ` : ''}
-                    {ref.name}
-                  </option>
-                );
-              })}
-            </select>
+              onChange={(id) => setSelectedLibraryRefId(id)}
+              preferSubtype={weapon.subtype}
+              compact
+            />
             <button
               type="button"
               onClick={handleMergeFromLibrary}
@@ -899,14 +1160,14 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
               className="inline-flex items-center gap-1.5 rounded-md bg-[#E05A47] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#EB6B59] disabled:opacity-40 transition-colors"
             >
               <GitMerge className="h-3.5 w-3.5" aria-hidden="true" />
-              Mesclar Referência
+              {t('m3d.quickRefBtn')}
             </button>
             <button
               type="button"
               onClick={onOpenLibrary}
               className="rounded-md border border-[#2E3545] bg-[#1A1F2A] px-2.5 py-1.5 text-xs text-[#B3BDCE] hover:text-white transition-colors"
             >
-              Gerenciar
+              {t('m3d.manageLib')}
             </button>
           </div>
         ) : (
@@ -915,7 +1176,7 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
             onClick={onOpenLibrary}
             className="inline-flex items-center gap-1.5 rounded-md border border-[#2E3545] bg-[#1A1F2A] px-3 py-1.5 text-xs font-medium text-[#ECEFF4] hover:border-[#465068] transition-colors"
           >
-            Configurar Pasta na Biblioteca
+            {t('m3d.setupLibBtn')}
           </button>
         )}
       </div>
@@ -926,19 +1187,19 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
           <div className="flex items-start gap-3">
             <ShieldAlert className="h-5 w-5 text-[#F59E0B] shrink-0 mt-0.5" aria-hidden="true" />
             <div className="text-xs text-[#FDE68A] leading-relaxed">
-              <strong className="text-white block text-sm">Problemas detectados no XML deste modelo</strong>
+              <strong className="text-white block text-sm">{t('m3d.problemsTitle')}</strong>
               <span>
                 {parsedModel?.staticHitboxNodes.length
-                  ? `${parsedModel.staticHitboxNodes.length} hitbox(es) com Type="Node" estático · `
+                  ? `${parsedModel.staticHitboxNodes.length} static Type="Node" hitbox · `
                   : ''}
                 {parsedModel?.missingNodeAttrsCount
-                  ? `${parsedModel.missingNodeAttrsCount} edge(s) sem Node1/Node2 · `
+                  ? `${parsedModel.missingNodeAttrsCount} edge(s) missing Node1/Node2 · `
                   : ''}
                 {parsedModel?.mismatchedEndAttrsCount
-                  ? `${parsedModel.mismatchedEndAttrsCount} edge(s) com End1/End2 dessincronizados · `
+                  ? `${parsedModel.mismatchedEndAttrsCount} edge(s) End1/End2 mismatch · `
                   : ''}
                 {parsedModel?.missingDoubleSidedCount
-                  ? `${parsedModel.missingDoubleSidedCount} triângulo(s) sem DoubleSided`
+                  ? `${parsedModel.missingDoubleSidedCount} triangle(s) missing DoubleSided`
                   : ''}
               </span>
             </div>
@@ -949,7 +1210,7 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
             className="inline-flex items-center gap-2 rounded-md bg-[#F59E0B] px-4 py-2 text-xs font-semibold text-[#0C0E12] hover:bg-[#FBBF24] transition-colors whitespace-nowrap shrink-0"
           >
             <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
-            Reparar XML Automaticamente
+            {t('m3d.autoRepairBtn')}
           </button>
         </div>
       )}
@@ -977,6 +1238,10 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
         <div className="xl:col-span-8 relative rounded-lg border border-[#242936] bg-[#090B0F] overflow-hidden">
           <canvas
             ref={canvasRef}
+            onMouseDown={(e) => {
+              if (e.button === 1) e.preventDefault();
+            }}
+            onAuxClick={(e) => e.preventDefault()}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={commitDrag}
@@ -992,29 +1257,33 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
               <button
                 type="button"
                 onClick={() => setView((v) => ({ ...v, yaw: 0, pitch: 0, panX: 0, panY: 0 }))}
+                title="Numpad 1 / 1"
                 className="rounded px-2.5 py-1 text-[11px] font-medium text-[#D1D5DB] hover:bg-white/10 hover:text-white"
               >
-                Frente
+                {t('m3d.front')}
               </button>
               <button
                 type="button"
                 onClick={() => setView((v) => ({ ...v, yaw: Math.PI / 2, pitch: 0, panX: 0, panY: 0 }))}
+                title="Numpad 3 / 3"
                 className="rounded px-2.5 py-1 text-[11px] font-medium text-[#D1D5DB] hover:bg-white/10 hover:text-white"
               >
-                Lado
+                {t('m3d.side')}
               </button>
               <button
                 type="button"
                 onClick={() => setView((v) => ({ ...v, yaw: 0, pitch: -Math.PI / 2 + 0.001, panX: 0, panY: 0 }))}
+                title="Numpad 7 / 7"
                 className="rounded px-2.5 py-1 text-[11px] font-medium text-[#D1D5DB] hover:bg-white/10 hover:text-white"
               >
-                Topo
+                {t('m3d.top')}
               </button>
               <button
                 type="button"
                 onClick={() =>
                   setView((v) => ({ ...v, projection: v.projection === 'ortho' ? 'perspective' : 'ortho' }))
                 }
+                title="Numpad 5 / 5"
                 className="rounded px-2.5 py-1 text-[11px] font-medium text-[#D1D5DB] hover:bg-white/10 hover:text-white"
               >
                 {view.projection === 'ortho' ? 'Orto' : 'Persp'}
@@ -1025,59 +1294,78 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
                   setView({ yaw: -0.58, pitch: 0.2, zoom: 1, panX: 0, panY: 0, projection: 'ortho' })
                 }
                 aria-label="Resetar câmera"
+                title="Numpad . / Home"
                 className="rounded p-1.5 text-[#D1D5DB] hover:bg-white/10 hover:text-white"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="pointer-events-auto flex items-center gap-3 rounded-md border border-white/10 bg-[#0C0E12]/75 px-3 py-1.5 backdrop-blur-sm text-[11px] text-[#D1D5DB]">
+            <div className="pointer-events-auto flex flex-wrap items-center gap-3 rounded-md border border-white/10 bg-[#0C0E12]/75 px-3 py-1.5 backdrop-blur-sm text-[11px] text-[#D1D5DB]">
               <Layers className="h-3.5 w-3.5 text-[#8C96A8]" aria-hidden="true" />
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                <input type="checkbox" checked={showGrid} onChange={(e) => setShowGrid(e.target.checked)} className="accent-[#E05A47]" />
+                {t('m3d.grid')}
+              </label>
+              <label className="inline-flex items-center gap-1.5 cursor-pointer">
                 <input type="checkbox" checked={showMesh} onChange={(e) => setShowMesh(e.target.checked)} className="accent-[#E05A47]" />
-                Malha
+                {t('m3d.mesh')}
               </label>
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
                 <input type="checkbox" checked={showEdges} onChange={(e) => setShowEdges(e.target.checked)} className="accent-[#E05A47]" />
-                Edges
+                {t('m3d.edges')}
               </label>
               <label className="inline-flex items-center gap-1.5 cursor-pointer">
                 <input type="checkbox" checked={showNodes} onChange={(e) => setShowNodes(e.target.checked)} className="accent-[#E05A47]" />
-                Nós
+                {t('m3d.nodes')}
+              </label>
+              <label
+                className={`inline-flex items-center gap-1.5 cursor-pointer ${
+                  parsedRefModel && !parsedRefModel.error ? 'text-[#67E8F9]' : 'text-[#667085]'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={showRefMesh}
+                  disabled={!parsedRefModel || Boolean(parsedRefModel.error)}
+                  onChange={(e) => setShowRefMesh(e.target.checked)}
+                  className="accent-[#38BDF8]"
+                />
+                {t('m3d.ref3d')}
               </label>
             </div>
           </div>
 
           {/* Empty state overlay inside viewport */}
           {(!weapon.xmlContent.trim() || !parsedModel || parsedModel.error || !parsedModel.nodes.length) && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#090B0F]/80 p-6 text-center">
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[#090B0F]/65 p-6 text-center">
               <p className="text-sm font-medium text-[#ECEFF4]">
-                {parsedModel?.error ? parsedModel.error : 'Nenhum modelo XML carregado para esta arma.'}
+                {parsedModel?.error ? parsedModel.error : t('m3d.noModelLoaded')}
               </p>
               <p className="mt-1 text-xs text-[#8C96A8]">
-                Clique em "Trocar XML do Modelo" acima para importar o XML exportado do Blender/Gymnast.
+                {t('m3d.noModelHint', { btn: t('m3d.changeXml') })}
               </p>
             </div>
           )}
 
           {/* Bottom helper bar */}
           <div className="pointer-events-none absolute bottom-3 left-3 rounded-md border border-white/10 bg-[#0C0E12]/75 px-3 py-1.5 backdrop-blur-sm text-[11px] text-[#9CA3AF]">
-            Arrastar A/B: mover hitbox · Arrastar vazio: orbitar · Shift/Botão direito: mover · Roda: zoom
+            {t('m3d.blenderHint')}
           </div>
         </div>
 
         {/* Right Attack Edge Inspector */}
         <div className="xl:col-span-4 rounded-lg border border-[#242936] bg-[#12151C] p-5 space-y-5">
           <div>
-            <h2 className="font-display text-base font-semibold text-[#ECEFF4]">Editor de Attack Edges</h2>
+            <h2 className="font-display text-base font-semibold text-[#ECEFF4]">{t('m3d.inspectorTitle')}</h2>
             <p className="mt-0.5 text-xs text-[#8C96A8]">
-              Selecione uma edge laranja na prévia 3D ou na lista abaixo para reposicionar mantendo o rigging <span className="font-mono">MacroNode</span>.
+              {t('m3d.inspectorDesc')}
             </p>
           </div>
 
           <div>
             <label htmlFor="ae-select" className="block text-xs font-medium text-[#B3BDCE] mb-1.5">
-              Attack Edge selecionada ({attackEdges.length})
+              {t('m3d.selectedEdgeLabel', { n: attackEdges.length })}
             </label>
             <select
               id="ae-select"
@@ -1089,7 +1377,7 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
               className="w-full rounded-md border border-[#2A303E] bg-[#0C0E12] px-3 py-2 font-mono text-xs text-[#ECEFF4] focus:border-[#E05A47] focus:outline-none"
             >
               {!attackEdges.length ? (
-                <option value="">Nenhuma Attack Edge encontrada</option>
+                <option value="">{t('m3d.noEdges')}</option>
               ) : (
                 attackEdges.map((edge) => (
                   <option key={edge.name} value={edge.name}>
@@ -1104,7 +1392,7 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
             <>
               <div className="space-y-3 border-t border-[#242936] pt-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-[#B3BDCE]">Extremidade</span>
+                  <span className="text-xs font-medium text-[#B3BDCE]">{t('m3d.endpoint')}</span>
                   <div className="inline-flex rounded-md border border-[#2A303E] bg-[#0C0E12] p-0.5">
                     <button
                       type="button"
@@ -1113,7 +1401,7 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
                         activeEnd === 'a' ? 'bg-[#E05A47] text-white' : 'text-[#8C96A8] hover:text-white'
                       }`}
                     >
-                      Ponto A
+                      {t('m3d.pointA')}
                     </button>
                     <button
                       type="button"
@@ -1122,7 +1410,7 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
                         activeEnd === 'b' ? 'bg-[#E05A47] text-white' : 'text-[#8C96A8] hover:text-white'
                       }`}
                     >
-                      Ponto B
+                      {t('m3d.pointB')}
                     </button>
                   </div>
                 </div>
@@ -1136,12 +1424,12 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
                           activeEndpointNode.isStaticBrokenHitbox ? 'text-[#EF4444]' : 'text-[#22C55E]'
                         }`}
                       >
-                        {activeEndpointNode.macro ? 'MacroNode OK' : 'Node Estático (Quebrado)'}
+                        {activeEndpointNode.macro ? t('m3d.macroOk') : t('m3d.staticBroken')}
                       </span>
                     </div>
                     {activeEndpointNode.childNodes.length > 0 && (
                       <div className="text-[#8C96A8] font-mono truncate">
-                        Ancorado em: {activeEndpointNode.childNodes.join(', ')}
+                        {t('m3d.anchoredIn')} {activeEndpointNode.childNodes.join(', ')}
                       </div>
                     )}
                   </div>
@@ -1194,15 +1482,15 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
                   onClick={handleApplyNumericCoords}
                   className="w-full rounded-md border border-[#2E3545] bg-[#1A1F2A] py-2 text-xs font-medium text-[#ECEFF4] hover:border-[#465068] transition-colors"
                 >
-                  Aplicar Coordenadas (Recalcular LCC)
+                  {t('m3d.applyCoords')}
                 </button>
               </div>
 
               <div className="space-y-3 border-t border-[#242936] pt-4">
-                <div className="text-xs font-medium text-[#B3BDCE]">Parâmetros de Combate da Edge</div>
+                <div className="text-xs font-medium text-[#B3BDCE]">{t('m3d.combatParams')}</div>
                 <div>
                   <label htmlFor="ae-rename" className="block text-[11px] text-[#8C96A8] mb-1">
-                    Nome XML da Edge
+                    {t('m3d.edgeXmlName')}
                   </label>
                   <input
                     id="ae-rename"
@@ -1215,7 +1503,7 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label htmlFor="ae-rad" className="block text-[11px] text-[#8C96A8] mb-1">
-                      Radius
+                      {t('m3d.radius')}
                     </label>
                     <input
                       id="ae-rad"
@@ -1228,7 +1516,7 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
                   </div>
                   <div>
                     <label htmlFor="ae-force" className="block text-[11px] text-[#8C96A8] mb-1">
-                      Force
+                      {t('m3d.force')}
                     </label>
                     <input
                       id="ae-force"
@@ -1241,7 +1529,7 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
                   </div>
                   <div>
                     <label htmlFor="ae-m1" className="block text-[11px] text-[#8C96A8] mb-1">
-                      Margin1
+                      {t('m3d.margin1')}
                     </label>
                     <input
                       id="ae-m1"
@@ -1254,7 +1542,7 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
                   </div>
                   <div>
                     <label htmlFor="ae-m2" className="block text-[11px] text-[#8C96A8] mb-1">
-                      Margin2
+                      {t('m3d.margin2')}
                     </label>
                     <input
                       id="ae-m2"
@@ -1271,7 +1559,7 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
                   onClick={handleApplyCombatProps}
                   className="w-full rounded-md border border-[#2E3545] bg-[#1A1F2A] py-2 text-xs font-medium text-[#ECEFF4] hover:border-[#465068] transition-colors"
                 >
-                  Salvar Atributos da Edge
+                  {t('m3d.saveEdgeProps')}
                 </button>
               </div>
             </>
@@ -1286,7 +1574,7 @@ export const ModelViewport3D: React.FC<ModelViewport3DProps> = ({
           onClick={() => setShowRawXml((v) => !v)}
           className="flex w-full items-center justify-between px-5 py-3 text-left text-xs font-medium text-[#B3BDCE] hover:text-white"
         >
-          <span>Editor XML avançado (opcional)</span>
+          <span>{t('m3d.rawXmlToggle')}</span>
           {showRawXml ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
         </button>
         {showRawXml && (

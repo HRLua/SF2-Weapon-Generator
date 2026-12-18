@@ -1,6 +1,6 @@
 export type Currency = 'coins' | 'gems';
 
-export type WorkspaceTab = 'weapons' | 'model3d' | 'library' | 'diagnostics' | 'files';
+export type WorkspaceTab = 'weapons' | 'converter' | 'model3d' | 'library' | 'diagnostics' | 'files';
 
 export interface ReferenceXmlEntry {
   id: string;

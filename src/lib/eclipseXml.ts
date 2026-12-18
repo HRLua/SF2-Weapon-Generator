@@ -923,16 +923,25 @@ export function mergeReferenceIntoBaseXml(
   return new XMLSerializer().serializeToString(baseDoc);
 }
 
-export function diagnoseProject(config: ModConfig, weapons: WeaponItem[]): DiagnosticIssue[] {
+export function diagnoseProject(
+  config: ModConfig,
+  weapons: WeaponItem[],
+  lang: 'pt-BR' | 'en' | 'ru' = 'pt-BR'
+): DiagnosticIssue[] {
   const issues: DiagnosticIssue[] = [];
+  const L = <T,>(pt: T, en: T, ru: T): T => (lang === 'en' ? en : lang === 'ru' ? ru : pt);
 
   if (!config.id.trim() || !/^[a-z0-9._-]+$/i.test(config.id.trim())) {
     issues.push({
       id: 'mod-id',
       severity: 'error',
       scope: 'mod',
-      title: 'ID do mod inválido em mod.toml',
-      detail: 'Use um identificador válido sem espaços, por exemplo: creator.dark_weapons.',
+      title: L('ID do mod inválido em mod.toml', 'Invalid mod ID in mod.toml', 'Неверный ID мода в mod.toml'),
+      detail: L(
+        'Use um identificador válido sem espaços, por exemplo: creator.dark_weapons.',
+        'Use a valid identifier without spaces, e.g. creator.dark_weapons.',
+        'Используйте корректный идентификатор без пробелов, напр.: creator.dark_weapons.'
+      ),
     });
   }
 
@@ -941,9 +950,12 @@ export function diagnoseProject(config: ModConfig, weapons: WeaponItem[]): Diagn
       id: 'mod-core-dep',
       severity: 'warning',
       scope: 'mod',
-      title: 'Dependência "core" ausente no mod.toml',
-      detail:
-        'Armas personalizadas usam subtypes e esqueletos (Weapon-Node1..4) do pacote base. Sem [[dependencies]] id = "core", o Project Eclipse exibe aviso ou falha ao resolver referências base.',
+      title: L('Dependência "core" ausente no mod.toml', 'Missing "core" dependency in mod.toml', 'В mod.toml отсутствует зависимость "core"'),
+      detail: L(
+        'Armas personalizadas usam subtypes e esqueletos (Weapon-Node1..4) do pacote base. Sem [[dependencies]] id = "core", o Project Eclipse pode falhar ao resolver referências base.',
+        'Custom weapons rely on base game subtypes and Weapon-Node1..4 bones. Without [[dependencies]] id = "core", Project Eclipse may fail to resolve base references.',
+        'Оружие использует базовые subtype и кости Weapon-Node1..4. Без [[dependencies]] id = "core" Project Eclipse может не найти базовые ссылки.'
+      ),
       autoFixable: true,
       fixAction: 'add-core-dep',
     });
@@ -954,9 +966,12 @@ export function diagnoseProject(config: ModConfig, weapons: WeaponItem[]): Diagn
       id: 'asset-png-ext',
       severity: 'warning',
       scope: 'mod',
-      title: 'Arquivos .asset de ícone sem extensão .png',
-      detail:
-        'A documentação do Project Eclipse referencia texture=textures/icone.png com extensão explícita. Se os ícones falharem na loja, ative a extensão .png.',
+      title: L('Arquivos .asset de ícone sem extensão .png', 'Icon .asset files missing .png extension', 'В .asset файлах иконок отсутствует .png'),
+      detail: L(
+        'O Project Eclipse referencia texture=textures/icone.png com extensão explícita. Se os ícones falharem na loja, ative a extensão .png.',
+        'Project Eclipse expects texture=textures/icon.png with an explicit extension. Enable .png extension if shop icons fail to load.',
+        'Project Eclipse ожидает texture=textures/icon.png с расширением. Включите .png, если иконки не грузятся.'
+      ),
       autoFixable: true,
       fixAction: 'fix-asset-ext',
     });
@@ -967,8 +982,12 @@ export function diagnoseProject(config: ModConfig, weapons: WeaponItem[]): Diagn
       id: 'no-weapons',
       severity: 'warning',
       scope: 'mod',
-      title: 'Nenhuma arma cadastrada no mod',
-      detail: 'Adicione ao menos uma arma na aba Armas & Loja ou importe um XML/ZIP existente.',
+      title: L('Nenhuma arma cadastrada no mod', 'No weapons registered in mod', 'В моде нет ни одного оружия'),
+      detail: L(
+        'Adicione ao menos uma arma na aba Armas & Loja ou importe um XML/ZIP existente.',
+        'Add at least one weapon in Weapons & Shop or import an existing XML/ZIP.',
+        'Добавьте хотя бы одно оружие во вкладке «Оружие и Магазин» или импортируйте XML/ZIP.'
+      ),
     });
   }
 
@@ -980,8 +999,12 @@ export function diagnoseProject(config: ModConfig, weapons: WeaponItem[]): Diagn
         scope: 'weapon',
         weaponId: w.id,
         weaponName: w.name,
-        title: `ID inválido na arma "${w.name}"`,
-        detail: 'O ID precisa ter de 1 a 48 caracteres usando apenas letras minúsculas, números e _.',
+        title: L(`ID inválido na arma "${w.name}"`, `Invalid ID for weapon "${w.name}"`, `Неверный ID оружия «${w.name}»`),
+        detail: L(
+          'O ID precisa ter de 1 a 48 caracteres usando apenas letras minúsculas, números e _.',
+          'ID must be 1–48 characters using lowercase letters, numbers, and underscores only.',
+          'ID должен содержать от 1 до 48 символов: строчные буквы, цифры и _.'
+        ),
       });
     }
 
@@ -992,8 +1015,12 @@ export function diagnoseProject(config: ModConfig, weapons: WeaponItem[]): Diagn
         scope: 'weapon',
         weaponId: w.id,
         weaponName: w.name,
-        title: `"${w.name}" exige nível ${w.level} na loja`,
-        detail: 'Se você estiver testando em um save de nível baixo, defina Nível = 1 para que ela apareça imediatamente na loja.',
+        title: L(`"${w.name}" exige nível ${w.level} na loja`, `"${w.name}" requires level ${w.level} in shop`, `«${w.name}» требует уровень ${w.level} в магазине`),
+        detail: L(
+          'Se estiver testando em um save de nível baixo, defina Nível = 1 para aparecer imediatamente na loja.',
+          'If testing on a low-level save, set Level = 1 so it appears in the shop immediately.',
+          'Если тестируете на начальном сохранении, поставьте Уровень = 1, чтобы предмет сразу появился в магазине.'
+        ),
       });
     }
 
@@ -1004,8 +1031,12 @@ export function diagnoseProject(config: ModConfig, weapons: WeaponItem[]): Diagn
         scope: 'xml',
         weaponId: w.id,
         weaponName: w.name,
-        title: `XML do modelo ausente para "${w.name}"`,
-        detail: `O arquivo ${w.xmlPath} está vazio. Importe o XML exportado pelo Blender/Gymnast.`,
+        title: L(`XML do modelo ausente para "${w.name}"`, `Missing model XML for "${w.name}"`, `Отсутствует XML модели для «${w.name}»`),
+        detail: L(
+          `O arquivo ${w.xmlPath} está vazio. Importe o XML exportado pelo Blender/Gymnast.`,
+          `File ${w.xmlPath} is empty. Import the XML exported from Blender/Gymnast or the OBJ Converter.`,
+          `Файл ${w.xmlPath} пуст. Импортируйте XML из Blender/Gymnast или через Конвертер OBJ.`
+        ),
       });
       continue;
     }
@@ -1019,7 +1050,7 @@ export function diagnoseProject(config: ModConfig, weapons: WeaponItem[]): Diagn
           scope: 'xml',
           weaponId: w.id,
           weaponName: w.name,
-          title: `XML malformado em "${w.name}"`,
+          title: L(`XML malformado em "${w.name}"`, `Malformed XML in "${w.name}"`, `Некорректный XML в «${w.name}»`),
           detail: data.error,
         });
         continue;
@@ -1032,9 +1063,16 @@ export function diagnoseProject(config: ModConfig, weapons: WeaponItem[]): Diagn
           scope: 'xml',
           weaponId: w.id,
           weaponName: w.name,
-          title: `${data.staticHitboxNodes.length} hitbox(es) com Type="Node" estático em "${w.name}"`,
-          detail:
-            'Hitboxes como HITBOX_* precisam ser Type="MacroNode" presas aos Weapon-Node1..4 com pesos LCC1..4. Como Type="Node", elas não acompanham a mão do lutador e bugam a física/jogo.',
+          title: L(
+            `${data.staticHitboxNodes.length} hitbox(es) com Type="Node" estático em "${w.name}"`,
+            `${data.staticHitboxNodes.length} static Type="Node" hitbox(es) in "${w.name}"`,
+            `${data.staticHitboxNodes.length} статичных хитбоксов Type="Node" в «${w.name}»`
+          ),
+          detail: L(
+            'Hitboxes precisam ser Type="MacroNode" presas aos Weapon-Node1..4 com pesos LCC1..4 para acompanhar a mão do lutador.',
+            'Hitboxes must be Type="MacroNode" bound to Weapon-Node1..4 with LCC1..4 weights so they follow the fighter hand.',
+            'Хитбоксы должны иметь Type="MacroNode" с привязкой к Weapon-Node1..4 (LCC1..4), чтобы двигаться за рукой.'
+          ),
           autoFixable: true,
           fixAction: 'repair-xml',
         });
@@ -1047,9 +1085,16 @@ export function diagnoseProject(config: ModConfig, weapons: WeaponItem[]): Diagn
           scope: 'xml',
           weaponId: w.id,
           weaponName: w.name,
-          title: `${data.missingNodeAttrsCount} Edge(s) sem Node1/Node2 em "${w.name}"`,
-          detail:
-            'O Gymnast (NoArmature.blend) exporta apenas End1/End2. É necessário sincronizar Node1/Node2 = End1/End2 para que o Project Eclipse e o editor leiam as arestas.',
+          title: L(
+            `${data.missingNodeAttrsCount} Edge(s) sem Node1/Node2 em "${w.name}"`,
+            `${data.missingNodeAttrsCount} Edge(s) missing Node1/Node2 in "${w.name}"`,
+            `${data.missingNodeAttrsCount} рёбер без Node1/Node2 в «${w.name}»`
+          ),
+          detail: L(
+            'É necessário sincronizar Node1/Node2 = End1/End2 para que o Project Eclipse e o editor leiam as arestas.',
+            'Node1/Node2 must match End1/End2 so Project Eclipse and the 3D editor recognize the edges.',
+            'Node1/Node2 должны совпадать с End1/End2 для корректного чтения игрой и редактором.'
+          ),
           autoFixable: true,
           fixAction: 'repair-xml',
         });
@@ -1062,9 +1107,16 @@ export function diagnoseProject(config: ModConfig, weapons: WeaponItem[]): Diagn
           scope: 'xml',
           weaponId: w.id,
           weaponName: w.name,
-          title: `${data.mismatchedEndAttrsCount} Edge(s) com Node1/Node2 diferente de End1/End2`,
-          detail:
+          title: L(
+            `${data.mismatchedEndAttrsCount} Edge(s) com Node1/Node2 diferente de End1/End2`,
+            `${data.mismatchedEndAttrsCount} Edge(s) with mismatched Node1/Node2 vs End1/End2`,
+            `${data.mismatchedEndAttrsCount} рёбер с несовпадающими Node1/Node2 и End1/End2`
+          ),
+          detail: L(
             'Node1/Node2 apontam para um nó e End1/End2 para outro. O reparo sincroniza os dois pares.',
+            'Node1/Node2 point to different nodes than End1/End2. Auto-fix synchronizes both pairs.',
+            'Node1/Node2 и End1/End2 указывают на разные узлы. Автоисправление синхронизирует их.'
+          ),
           autoFixable: true,
           fixAction: 'repair-xml',
         });
@@ -1080,9 +1132,16 @@ export function diagnoseProject(config: ModConfig, weapons: WeaponItem[]): Diagn
           scope: 'xml',
           weaponId: w.id,
           weaponName: w.name,
-          title: `${customIncomplete.length} AttackEdge customizada(s) sem atributos de combate`,
-          detail:
-            'Edges como BlackKnifeAttackEdge-* estão sem Radius/Margin/Force ou Node1/Node2. Além disso, verifique se os nomes batem com o subtype escolhido.',
+          title: L(
+            `${customIncomplete.length} AttackEdge customizada(s) sem atributos de combate`,
+            `${customIncomplete.length} custom AttackEdge(s) missing combat attributes`,
+            `${customIncomplete.length} пользовательских AttackEdge без боевых параметров`
+          ),
+          detail: L(
+            'Edges customizadas estão sem Radius/Margin/Force ou Node1/Node2.',
+            'Custom attack edges are missing Radius/Margin/Force or Node1/Node2 attributes.',
+            'У пользовательских атакующих рёбер отсутствуют Radius/Margin/Force или Node1/Node2.'
+          ),
           autoFixable: true,
           fixAction: 'repair-xml',
         });
@@ -1101,8 +1160,16 @@ export function diagnoseProject(config: ModConfig, weapons: WeaponItem[]): Diagn
           scope: 'xml',
           weaponId: w.id,
           weaponName: w.name,
-          title: `Prefixos misturados no XML (${data.detectedWeaponPrefixes.join(', ')})`,
-          detail: `O subtype selecionado é "${w.subtype}" (esperado ${expectedPrefix}), mas o XML contém referências de ${foreignPrefixes.join(', ')}. Evite misturar XMLs de referência de armas diferentes.`,
+          title: L(
+            `Prefixos misturados no XML (${data.detectedWeaponPrefixes.join(', ')})`,
+            `Mixed prefixes in XML (${data.detectedWeaponPrefixes.join(', ')})`,
+            `Смешанные префиксы в XML (${data.detectedWeaponPrefixes.join(', ')})`
+          ),
+          detail: L(
+            `O subtype selecionado é "${w.subtype}" (esperado ${expectedPrefix}), mas o XML contém referências de ${foreignPrefixes.join(', ')}.`,
+            `Selected subtype is "${w.subtype}" (expected ${expectedPrefix}), but XML references ${foreignPrefixes.join(', ')}.`,
+            `Выбран subtype «${w.subtype}» (ожидался ${expectedPrefix}), но XML ссылается на ${foreignPrefixes.join(', ')}.`
+          ),
         });
       }
 
@@ -1113,8 +1180,16 @@ export function diagnoseProject(config: ModConfig, weapons: WeaponItem[]): Diagn
           scope: 'xml',
           weaponId: w.id,
           weaponName: w.name,
-          title: `${data.missingDoubleSidedCount} triângulo(s) sem DoubleSided="-1"`,
-          detail: 'Adicionar DoubleSided="-1" evita que faces da arma fiquem invisíveis de um dos lados.',
+          title: L(
+            `${data.missingDoubleSidedCount} triângulo(s) sem DoubleSided="-1"`,
+            `${data.missingDoubleSidedCount} triangle(s) missing DoubleSided="-1"`,
+            `${data.missingDoubleSidedCount} треугольников без DoubleSided="-1"`
+          ),
+          detail: L(
+            'Adicionar DoubleSided="-1" evita que faces da arma fiquem invisíveis de um dos lados.',
+            'Adding DoubleSided="-1" prevents weapon faces from turning invisible from one side.',
+            'Атрибут DoubleSided="-1" предотвращает пропадание граней с обратной стороны.'
+          ),
           autoFixable: true,
           fixAction: 'repair-xml',
         });

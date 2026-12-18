@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, CheckCircle2, Info, ShieldAlert, Wrench } from 'lucide-react';
 import type { DiagnosticIssue, WorkspaceTab } from '../types/mod';
+import { useI18n } from '../lib/i18n';
 
 interface DiagnosticsPanelProps {
   issues: DiagnosticIssue[];
@@ -20,16 +21,14 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
   const errorCount = issues.filter((i) => i.severity === 'error').length;
   const warningCount = issues.filter((i) => i.severity === 'warning').length;
   const fixableCount = issues.filter((i) => i.autoFixable).length;
+  const { t } = useI18n();
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#242936] pb-4">
         <div>
-          <h1 className="font-display text-2xl font-semibold text-[#ECEFF4]">Diagnóstico &amp; Reparo</h1>
-          <p className="mt-1 text-sm text-[#8C96A8]">
-            Auditoria automática de <span className="font-mono text-[#B3BDCE]">mod.toml</span>,{' '}
-            <span className="font-mono text-[#B3BDCE]">weapons.json</span>, sprites e rig <span className="font-mono text-[#B3BDCE]">MacroNode</span> do XML.
-          </p>
+          <h1 className="font-display text-2xl font-semibold text-[#ECEFF4]">{t('diag.title')}</h1>
+          <p className="mt-1 text-sm text-[#8C96A8]">{t('diag.subtitle')}</p>
         </div>
 
         {fixableCount > 0 && (
@@ -39,7 +38,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
             className="inline-flex items-center gap-2 rounded-md bg-[#E05A47] px-4 py-2 text-xs font-semibold text-white hover:bg-[#EB6B59] transition-colors"
           >
             <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
-            Corrigir {fixableCount} problema(s) automaticamente
+            {t('diag.fixAll')} ({fixableCount})
           </button>
         )}
       </div>
@@ -47,19 +46,19 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
       {/* Summary metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="rounded-lg border border-[#242936] bg-[#12151C] p-5">
-          <div className="text-xs text-[#8C96A8]">Erros críticos</div>
+          <div className="text-xs text-[#8C96A8]">{t('diag.criticalErrors')}</div>
           <div className={`mt-1 font-mono text-2xl font-semibold tabular-nums ${errorCount > 0 ? 'text-[#EF4444]' : 'text-[#22C55E]'}`}>
             {errorCount}
           </div>
         </div>
         <div className="rounded-lg border border-[#242936] bg-[#12151C] p-5">
-          <div className="text-xs text-[#8C96A8]">Avisos de compatibilidade</div>
+          <div className="text-xs text-[#8C96A8]">{t('diag.compatWarnings')}</div>
           <div className={`mt-1 font-mono text-2xl font-semibold tabular-nums ${warningCount > 0 ? 'text-[#F59E0B]' : 'text-[#ECEFF4]'}`}>
             {warningCount}
           </div>
         </div>
         <div className="rounded-lg border border-[#242936] bg-[#12151C] p-5">
-          <div className="text-xs text-[#8C96A8]">Armas no pacote</div>
+          <div className="text-xs text-[#8C96A8]">{t('diag.weaponsInPack')}</div>
           <div className="mt-1 font-mono text-2xl font-semibold tabular-nums text-[#ECEFF4]">{weaponCount}</div>
         </div>
       </div>
@@ -68,7 +67,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
       {issues.length === 0 ? (
         <div className="flex items-center gap-3 rounded-lg border border-[#22C55E]/30 bg-[#22C55E]/5 p-6 text-sm text-[#86EFAC]">
           <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
-          <span>Nenhum problema detectado. Seu pacote está validado e pronto para exportar.</span>
+          <span>{t('diag.allClean')}</span>
         </div>
       ) : (
         <div className="space-y-3">
@@ -96,7 +95,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
                           isError ? 'text-[#EF4444]' : isWarn ? 'text-[#F59E0B]' : 'text-[#38BDF8]'
                         }`}
                       >
-                        {isError ? 'Erro' : isWarn ? 'Aviso' : 'Dica'}
+                        {isError ? t('diag.sevError') : isWarn ? t('diag.sevWarning') : t('diag.sevInfo')}
                       </span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono">{issue.scope}</span>
@@ -120,7 +119,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
                       className="inline-flex items-center gap-1.5 rounded-md bg-[#1D222D] border border-[#323A4C] px-3 py-1.5 text-xs font-medium text-[#ECEFF4] hover:border-[#E05A47] transition-colors"
                     >
                       <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
-                      Corrigir
+                      {t('diag.fixBtn')}
                     </button>
                   )}
                   {issue.weaponId && (
@@ -131,7 +130,7 @@ export const DiagnosticsPanel: React.FC<DiagnosticsPanelProps> = ({
                       }
                       className="rounded-md border border-[#242936] bg-[#0C0E12] px-3 py-1.5 text-xs font-medium text-[#B3BDCE] hover:text-white transition-colors"
                     >
-                      Abrir arma
+                      {t('diag.openWeaponBtn')}
                     </button>
                   )}
                 </div>

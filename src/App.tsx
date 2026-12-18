@@ -28,13 +28,15 @@ import {
   readEmbeddedLibrary,
   saveLibraryToIndexedDb,
 } from './lib/libraryStorage';
-import { TopBar } from './components/TopBar';
+import { TopBar, WorkspaceTabs } from './components/TopBar';
 import { Sidebar } from './components/Sidebar';
 import { WeaponShopEditor } from './components/WeaponShopEditor';
 import { ModelViewport3D } from './components/ModelViewport3D';
+import { ObjConverterPanel } from './components/ObjConverterPanel';
 import { LibraryPanel } from './components/LibraryPanel';
 import { DiagnosticsPanel } from './components/DiagnosticsPanel';
 import { FilesPreviewPanel } from './components/FilesPreviewPanel';
+import { useI18n } from './lib/i18n';
 
 const INITIAL_CONFIG: ModConfig = {
   id: 'creator.custom_weapons',
@@ -55,6 +57,8 @@ const INITIAL_CONFIG: ModConfig = {
 };
 
 export default function App() {
+  const { lang } = useI18n();
+  const L = (pt: string, en: string, ru: string) => (lang === 'en' ? en : lang === 'ru' ? ru : pt);
   const [config, setConfig] = useState<ModConfig>(INITIAL_CONFIG);
   const [weapons, setWeapons] = useState<WeaponItem[]>([]);
   const [baseFiles, setBaseFiles] = useState<Map<string, Uint8Array>>(() => new Map());
@@ -106,8 +110,8 @@ export default function App() {
   }, [weaponsWithEffectiveSkeleton]);
 
   const issues = useMemo(
-    () => diagnoseProject(config, weaponsWithEffectiveSkeleton),
-    [config, weaponsWithEffectiveSkeleton]
+    () => diagnoseProject(config, weaponsWithEffectiveSkeleton, lang),
+    [config, weaponsWithEffectiveSkeleton, lang]
   );
 
   const weaponIssueCounts = useMemo(() => {
@@ -183,10 +187,21 @@ export default function App() {
       setSelectedWeaponId(imported.weapons[0]?.id || null);
       setNotice({
         type: 'success',
-        text: `Mod "${imported.config.name}" importado com ${imported.weapons.length} arma(s).`,
+        text: L(
+          `Mod "${imported.config.name}" importado com ${imported.weapons.length} arma(s).`,
+          `Mod "${imported.config.name}" imported with ${imported.weapons.length} weapon(s).`,
+          `Мод «${imported.config.name}» импортирован (оружия: ${imported.weapons.length}).`
+        ),
       });
     } catch (err) {
-      setNotice({ type: 'error', text: `Falha ao importar ZIP: ${(err as Error).message}` });
+      setNotice({
+        type: 'error',
+        text: L(
+          `Falha ao importar ZIP: ${(err as Error).message}`,
+          `Failed to import ZIP: ${(err as Error).message}`,
+          `Ошибка импорта ZIP: ${(err as Error).message}`
+        ),
+      });
     }
   };
 
@@ -205,10 +220,21 @@ export default function App() {
       setSelectedWeaponId(imported.weapons[0]?.id || null);
       setNotice({
         type: 'success',
-        text: `Pasta "${folderName}" importada com ${imported.weapons.length} arma(s).`,
+        text: L(
+          `Pasta "${folderName}" importada com ${imported.weapons.length} arma(s).`,
+          `Folder "${folderName}" imported with ${imported.weapons.length} weapon(s).`,
+          `Папка «${folderName}» импортирована (оружия: ${imported.weapons.length}).`
+        ),
       });
     } catch (err) {
-      setNotice({ type: 'error', text: `Falha ao ler pasta: ${(err as Error).message}` });
+      setNotice({
+        type: 'error',
+        text: L(
+          `Falha ao ler pasta: ${(err as Error).message}`,
+          `Failed to read folder: ${(err as Error).message}`,
+          `Ошибка чтения папки: ${(err as Error).message}`
+        ),
+      });
     }
   };
 
@@ -257,22 +283,47 @@ export default function App() {
       setActiveTab('model3d');
       setNotice({
         type: 'success',
-        text: `XML "${file.name}" carregado como "${created.name}". Revise o diagnóstico para reparar automaticamente se necessário.`,
+        text: L(
+          `XML "${file.name}" carregado como "${created.name}". Revise o diagnóstico para reparar automaticamente se necessário.`,
+          `XML "${file.name}" loaded as "${created.name}". Check Diagnostics to auto-repair if needed.`,
+          `XML «${file.name}» загружен как «${created.name}». Проверьте Диагностику для автоисправления.`
+        ),
       });
     } catch (err) {
-      setNotice({ type: 'error', text: `Erro ao ler XML: ${(err as Error).message}` });
+      setNotice({
+        type: 'error',
+        text: L(
+          `Erro ao ler XML: ${(err as Error).message}`,
+          `Error reading XML: ${(err as Error).message}`,
+          `Ошибка чтения XML: ${(err as Error).message}`
+        ),
+      });
     }
   };
 
   const handleFixIssue = (issue: DiagnosticIssue) => {
     if (issue.fixAction === 'add-core-dep') {
       setConfig((prev) => ({ ...prev, includeCoreDependency: true }));
-      setNotice({ type: 'success', text: 'Dependência "core" adicionada ao mod.toml.' });
+      setNotice({
+        type: 'success',
+        text: L(
+          'Dependência "core" adicionada ao mod.toml.',
+          'Added "core" dependency to mod.toml.',
+          'Зависимость "core" добавлена в mod.toml.'
+        ),
+      });
       return;
     }
     if (issue.fixAction === 'fix-asset-ext') {
       setConfig((prev) => ({ ...prev, assetTextureHasPngExt: true }));
-      setNotice({ type: 'success', text: 'Extensão .png ativada nos arquivos .asset.' });
+      setNotice({
+        type: 'success',
+        text: L(
+          'Extensão .png ativada nos arquivos .asset.',
+          'Enabled .png extension in .asset files.',
+          'Расширение .png включено в файлах .asset.'
+        ),
+      });
       return;
     }
     if (issue.fixAction === 'repair-xml' && issue.weaponId) {
@@ -291,7 +342,14 @@ export default function App() {
           }
         })
       );
-      setNotice({ type: 'success', text: `XML de "${issue.weaponName || issue.weaponId}" reparado.` });
+      setNotice({
+        type: 'success',
+        text: L(
+          `XML de "${issue.weaponName || issue.weaponId}" reparado.`,
+          `Repaired XML for "${issue.weaponName || issue.weaponId}".`,
+          `XML для «${issue.weaponName || issue.weaponId}» исправлен.`
+        ),
+      });
     }
   };
 
@@ -320,7 +378,11 @@ export default function App() {
     );
     setNotice({
       type: 'success',
-      text: `Correções aplicadas ao mod.toml, sprites e ${repairedCount} modelo(s) XML.`,
+      text: L(
+        `Correções aplicadas ao mod.toml, sprites e ${repairedCount} modelo(s) XML.`,
+        `Fixes applied to mod.toml, sprites, and ${repairedCount} XML model(s).`,
+        `Исправления применены к mod.toml, спрайтам и ${repairedCount} XML моделям.`
+      ),
     });
   };
 
@@ -338,7 +400,14 @@ export default function App() {
       const folderName = files[0]?.webkitRelativePath?.split('/')[0] || 'Pasta Gymnast';
       const parsed = classifyLibraryXmlFiles(xmlItems);
       if (!parsed.skeletonXml && parsed.references.length === 0) {
-        setNotice({ type: 'error', text: 'Nenhum XML válido do Gymnast encontrado nessa pasta.' });
+        setNotice({
+          type: 'error',
+          text: L(
+            'Nenhum XML válido do Gymnast encontrado nessa pasta.',
+            'No valid Gymnast XML found in that folder.',
+            'В этой папке не найдено подходящих XML Gymnast.'
+          ),
+        });
         return;
       }
       const next: GymnastLibraryState = {
@@ -352,12 +421,27 @@ export default function App() {
       persistLibrary(next);
       setNotice({
         type: 'success',
-        text: `Pasta "${folderName}" carregada e salva: ${parsed.references.length} referência(s)${
-          parsed.skeletonName ? ` + skeleton (${parsed.skeletonName})` : ''
-        }.`,
+        text: L(
+          `Pasta "${folderName}" carregada e salva: ${parsed.references.length} referência(s)${
+            parsed.skeletonName ? ` + skeleton (${parsed.skeletonName})` : ''
+          }.`,
+          `Folder "${folderName}" loaded & saved: ${parsed.references.length} reference(s)${
+            parsed.skeletonName ? ` + skeleton (${parsed.skeletonName})` : ''
+          }.`,
+          `Папка «${folderName}» загружена: эталонов ${parsed.references.length}${
+            parsed.skeletonName ? ` + скелет (${parsed.skeletonName})` : ''
+          }.`
+        ),
       });
     } catch (err) {
-      setNotice({ type: 'error', text: `Falha ao ler pasta de XMLs: ${(err as Error).message}` });
+      setNotice({
+        type: 'error',
+        text: L(
+          `Falha ao ler pasta de XMLs: ${(err as Error).message}`,
+          `Failed to read XML folder: ${(err as Error).message}`,
+          `Ошибка чтения папки XML: ${(err as Error).message}`
+        ),
+      });
     }
   };
 
@@ -378,7 +462,7 @@ export default function App() {
         mergedMap.set(r.id, r);
       }
       const next: GymnastLibraryState = {
-        folderName: library.folderName || 'Arquivos adicionados',
+        folderName: library.folderName || 'XML Files',
         skeletonName: parsed.skeletonName || library.skeletonName,
         skeletonXml: parsed.skeletonXml || library.skeletonXml,
         references: Array.from(mergedMap.values()).sort((a, b) => a.name.localeCompare(b.name)),
@@ -388,12 +472,27 @@ export default function App() {
       persistLibrary(next);
       setNotice({
         type: 'success',
-        text: `${parsed.references.length} referência(s) adicionada(s)${
-          parsed.skeletonName ? ` e skeleton "${parsed.skeletonName}" atualizado` : ''
-        }.`,
+        text: L(
+          `${parsed.references.length} referência(s) adicionada(s)${
+            parsed.skeletonName ? ` e skeleton "${parsed.skeletonName}" atualizado` : ''
+          }.`,
+          `Added ${parsed.references.length} reference(s)${
+            parsed.skeletonName ? ` and updated skeleton "${parsed.skeletonName}"` : ''
+          }.`,
+          `Добавлено эталонов: ${parsed.references.length}${
+            parsed.skeletonName ? `, скелет «${parsed.skeletonName}» обновлён` : ''
+          }.`
+        ),
       });
     } catch (err) {
-      setNotice({ type: 'error', text: `Falha ao importar XML(s): ${(err as Error).message}` });
+      setNotice({
+        type: 'error',
+        text: L(
+          `Falha ao importar XML(s): ${(err as Error).message}`,
+          `Failed to import XML(s): ${(err as Error).message}`,
+          `Ошибка импорта XML: ${(err as Error).message}`
+        ),
+      });
     }
   };
 
@@ -412,9 +511,23 @@ export default function App() {
         updatedAt: new Date().toISOString(),
         source: 'folder',
       });
-      setNotice({ type: 'success', text: `Skeleton padrão "${file.name}" salvo na biblioteca.` });
+      setNotice({
+        type: 'success',
+        text: L(
+          `Skeleton padrão "${file.name}" salvo na biblioteca.`,
+          `Default skeleton "${file.name}" saved to Library.`,
+          `Стандартный скелет «${file.name}» сохранён в библиотеку.`
+        ),
+      });
     } catch (err) {
-      setNotice({ type: 'error', text: `Erro ao ler skeleton: ${(err as Error).message}` });
+      setNotice({
+        type: 'error',
+        text: L(
+          `Erro ao ler skeleton: ${(err as Error).message}`,
+          `Error reading skeleton: ${(err as Error).message}`,
+          `Ошибка чтения skeleton: ${(err as Error).message}`
+        ),
+      });
     }
   };
 
@@ -425,13 +538,27 @@ export default function App() {
       skeletonXml: null,
       updatedAt: new Date().toISOString(),
     });
-    setNotice({ type: 'success', text: 'Skeleton padrão removido da biblioteca.' });
+    setNotice({
+      type: 'success',
+      text: L(
+        'Skeleton padrão removido da biblioteca.',
+        'Default skeleton removed from Library.',
+        'Стандартный скелет удалён из библиотеки.'
+      ),
+    });
   };
 
   const handleClearLibrary = () => {
     setLibrary(EMPTY_LIBRARY);
     void clearLibraryIndexedDb();
-    setNotice({ type: 'success', text: 'Biblioteca Gymnast limpa.' });
+    setNotice({
+      type: 'success',
+      text: L(
+        'Biblioteca Gymnast limpa.',
+        'Gymnast Library cleared.',
+        'Библиотека Gymnast очищена.'
+      ),
+    });
   };
 
   const handleRemoveLibraryReference = (id: string) => {
@@ -452,13 +579,27 @@ export default function App() {
         : library.references,
       updatedAt: new Date().toISOString(),
     });
-    setNotice({ type: 'success', text: `"${refEntry.name}" definido como skeleton padrão.` });
+    setNotice({
+      type: 'success',
+      text: L(
+        `"${refEntry.name}" definido como skeleton padrão.`,
+        `"${refEntry.name}" set as default skeleton.`,
+        `«${refEntry.name}» назначен стандартным скелетом.`
+      ),
+    });
   };
 
   const handleMergeReferenceFromLibrary = (refEntry: ReferenceXmlEntry) => {
     if (!selectedWeapon) return;
     if (!selectedWeapon.xmlContent.trim()) {
-      setNotice({ type: 'error', text: 'A arma selecionada ainda não tem um XML base.' });
+      setNotice({
+        type: 'error',
+        text: L(
+          'A arma selecionada ainda não tem um XML base.',
+          'The selected weapon does not have a base XML yet.',
+          'У выбранного оружия ещё нет базового XML.'
+        ),
+      });
       return;
     }
     try {
@@ -473,7 +614,11 @@ export default function App() {
       setActiveTab('model3d');
       setNotice({
         type: 'success',
-        text: `Referência "${refEntry.name}" mesclada em "${selectedWeapon.name}".`,
+        text: L(
+          `Referência "${refEntry.name}" mesclada em "${selectedWeapon.name}".`,
+          `Reference "${refEntry.name}" merged into "${selectedWeapon.name}".`,
+          `Эталон «${refEntry.name}» объединён с «${selectedWeapon.name}».`
+        ),
       });
     } catch (err) {
       setNotice({ type: 'error', text: (err as Error).message });
@@ -511,7 +656,14 @@ export default function App() {
     setWeapons((prev) => [...prev, created]);
     setSelectedWeaponId(id);
     setActiveTab('model3d');
-    setNotice({ type: 'success', text: `Arma "${created.name}" criada a partir da biblioteca.` });
+    setNotice({
+      type: 'success',
+      text: L(
+        `Arma "${created.name}" criada a partir da biblioteca.`,
+        `Weapon "${created.name}" created from Library.`,
+        `Оружие «${created.name}» создано из библиотеки.`
+      ),
+    });
   };
 
   const handleDownloadEmbeddedHtml = async () => {
@@ -526,11 +678,98 @@ export default function App() {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setNotice({
         type: 'success',
-        text: 'HTML portátil exportado já com seu skeleton e biblioteca de referências embutidos.',
+        text: L(
+          'HTML portátil exportado já com seu skeleton e biblioteca de referências embutidos.',
+          'Portable HTML exported with your skeleton and reference library embedded.',
+          'Портативный HTML экспортирован со встроенным скелетом и библиотекой эталонов.'
+        ),
       });
     } catch (err) {
       setNotice({ type: 'error', text: (err as Error).message });
     }
+  };
+
+  const handleApplyConvertedXmlToSelected = (xml: string, _modelId: string) => {
+    if (!selectedWeapon) return;
+    handleUpdateSelectedWeapon({
+      ...selectedWeapon,
+      xmlContent: xml,
+      dependenciesXml: selectedWeapon.dependenciesXml || library.skeletonXml || undefined,
+    });
+    setActiveTab('model3d');
+    setNotice({
+      type: 'success',
+      text: L(
+        `Modelo OBJ convertido e aplicado em "${selectedWeapon.name}".`,
+        `OBJ model converted and applied to "${selectedWeapon.name}".`,
+        `OBJ модель конвертирована и применена к «${selectedWeapon.name}».`
+      ),
+    });
+  };
+
+  const handleCreateWeaponFromConvertedXml = (
+    xml: string,
+    modelId: string,
+    subtype: string | null
+  ) => {
+    const baseId = weaponIdFromName(modelId) || 'custom_weapon';
+    let id = baseId;
+    let i = 2;
+    while (weapons.some((w) => w.id === id)) {
+      id = `${baseId}_${i++}`;
+    }
+    const niceName = modelId.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    const detectedSubtype = subtype || detectSubtypeFromXml(xml) || 'Katana';
+    const created: WeaponItem = {
+      id,
+      name: niceName || id,
+      subtype: detectedSubtype,
+      tacticSubtype: null,
+      level: 1,
+      price: 100,
+      currency: 'coins',
+      damage: null,
+      xmlContent: xml,
+      dependenciesXml: library.skeletonXml || undefined,
+      iconDataUrl: null,
+      iconBlob: null,
+      sourceEntry: {},
+      modelPath: `models/${id}`,
+      xmlPath: `assets/models/${id}.xml`,
+      requiresXml: true,
+      spriteRef: null,
+      iconAssetPath: null,
+      texturePath: null,
+    };
+    setWeapons((prev) => [...prev, created]);
+    setSelectedWeaponId(id);
+    setActiveTab('model3d');
+    setNotice({
+      type: 'success',
+      text: L(
+        `Arma "${created.name}" criada a partir do OBJ e aberta no Editor 3D.`,
+        `Weapon "${created.name}" created from OBJ and opened in the 3D Editor.`,
+        `Оружие «${created.name}» создано из OBJ и открыто в 3D-редакторе.`
+      ),
+    });
+  };
+
+  const handleSaveExtraModelToZip = (modelPath: string, xml: string) => {
+    const normalizedPath = modelPath.replace(/^\/+/, '');
+    const bytes = new TextEncoder().encode(xml);
+    setBaseFiles((prev) => {
+      const next = new Map(prev);
+      next.set(normalizedPath, bytes);
+      return next;
+    });
+    setNotice({
+      type: 'success',
+      text: L(
+        `Modelo salvo em "${normalizedPath}" para inclusão automática ao exportar o .ZIP.`,
+        `Model saved to "${normalizedPath}" for automatic inclusion on .ZIP export.`,
+        `Модель сохранена в «${normalizedPath}» и будет добавлена в .ZIP при экспорте.`
+      ),
+    });
   };
 
   const handleExportZip = async () => {
@@ -539,7 +778,11 @@ export default function App() {
       setActiveTab('diagnostics');
       setNotice({
         type: 'error',
-        text: `Existem ${blockingErrors.length} erro(s) crítico(s) que impedem o mod de funcionar no jogo. Corrija-os abaixo antes de exportar.`,
+        text: L(
+          `Existem ${blockingErrors.length} erro(s) crítico(s) que impedem o mod de funcionar no jogo. Corrija-os abaixo antes de exportar.`,
+          `${blockingErrors.length} critical error(s) will prevent the mod from working in-game. Fix them below before exporting.`,
+          `Обнаружено критических ошибок: ${blockingErrors.length}. Исправьте их ниже перед экспортом.`
+        ),
       });
       return;
     }
@@ -553,10 +796,21 @@ export default function App() {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setNotice({
         type: 'success',
-        text: `Pacote "${config.id.trim() || 'eclipse_mod'}.zip" exportado com sucesso.`,
+        text: L(
+          `Pacote "${config.id.trim() || 'eclipse_mod'}.zip" exportado com sucesso.`,
+          `Package "${config.id.trim() || 'eclipse_mod'}.zip" exported successfully.`,
+          `Пакет «${config.id.trim() || 'eclipse_mod'}.zip» успешно экспортирован.`
+        ),
       });
     } catch (err) {
-      setNotice({ type: 'error', text: `Falha ao gerar ZIP: ${(err as Error).message}` });
+      setNotice({
+        type: 'error',
+        text: L(
+          `Falha ao gerar ZIP: ${(err as Error).message}`,
+          `Failed to build ZIP: ${(err as Error).message}`,
+          `Ошибка создания ZIP: ${(err as Error).message}`
+        ),
+      });
     }
   };
 
@@ -565,9 +819,13 @@ export default function App() {
   return (
     <div id="top" className="min-h-screen flex flex-col bg-[#0C0E12] text-[#ECEFF4]">
       <TopBar
+        onSelectHome={() => setActiveTab('weapons')}
+        onExportZip={handleExportZip}
+      />
+
+      <WorkspaceTabs
         activeTab={activeTab}
         onSelectTab={setActiveTab}
-        onExportZip={handleExportZip}
         issueCount={actionableIssueCount}
         libraryCount={library.references.length}
       />
@@ -622,6 +880,17 @@ export default function App() {
               onChangeWeapon={handleUpdateSelectedWeapon}
               onGoToModel3D={() => setActiveTab('model3d')}
               onCreateWeapon={handleCreateWeapon}
+            />
+          )}
+
+          {activeTab === 'converter' && (
+            <ObjConverterPanel
+              library={library}
+              selectedWeapon={selectedWeapon}
+              onApplyXmlToSelected={handleApplyConvertedXmlToSelected}
+              onCreateWeaponFromXml={handleCreateWeaponFromConvertedXml}
+              onSaveExtraModelToZip={handleSaveExtraModelToZip}
+              onOpenLibrary={() => setActiveTab('library')}
             />
           )}
 

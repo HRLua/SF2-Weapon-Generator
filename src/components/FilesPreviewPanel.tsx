@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Copy, Download, ImagePlus } from 'lucide-react';
 import type { ModConfig, WeaponItem } from '../types/mod';
+import { useI18n } from '../lib/i18n';
 import {
   fileToDataURL,
   generateModToml,
@@ -25,6 +26,7 @@ export const FilesPreviewPanel: React.FC<FilesPreviewPanelProps> = ({
 }) => {
   const [activeFile, setActiveFile] = useState<FileTabKey>('mod.toml');
   const [copied, setCopied] = useState(false);
+  const { t } = useI18n();
 
   const fileContent = useMemo(() => {
     switch (activeFile) {
@@ -35,11 +37,11 @@ export const FilesPreviewPanel: React.FC<FilesPreviewPanelProps> = ({
       case 'sprite.asset':
         return selectedWeapon
           ? generateSpriteAssetContent(selectedWeapon.id, config.assetTextureHasPngExt)
-          : '// Selecione uma arma com ícone para visualizar o .asset';
+          : t('files.noSpriteHint');
       case 'model.xml':
-        return selectedWeapon?.xmlContent || '<!-- Nenhum XML carregado para a arma selecionada -->';
+        return selectedWeapon?.xmlContent || t('files.noXmlHint');
     }
-  }, [activeFile, config, weapons, selectedWeapon]);
+  }, [activeFile, config, weapons, selectedWeapon, t]);
 
   const fileName = useMemo(() => {
     switch (activeFile) {
@@ -83,18 +85,16 @@ export const FilesPreviewPanel: React.FC<FilesPreviewPanelProps> = ({
     <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
       <div className="xl:col-span-5 space-y-6">
         <div className="border-b border-[#242936] pb-4">
-          <h1 className="font-display text-2xl font-semibold text-[#ECEFF4]">Configurações &amp; Arquivos</h1>
-          <p className="mt-1 text-sm text-[#8C96A8]">
-            Ajuste dependências do <span className="font-mono text-[#B3BDCE]">mod.toml</span>, formato dos sprites e inspecione os arquivos exportados no ZIP.
-          </p>
+          <h1 className="font-display text-2xl font-semibold text-[#ECEFF4]">{t('files.title')}</h1>
+          <p className="mt-1 text-sm text-[#8C96A8]">{t('files.subtitle')}</p>
         </div>
 
         <div className="rounded-lg border border-[#242936] bg-[#12151C] p-6 space-y-4">
-          <h2 className="font-display text-sm font-semibold text-[#ECEFF4]">Metadados do Mod</h2>
+          <h2 className="font-display text-sm font-semibold text-[#ECEFF4]">{t('files.metadataTitle')}</h2>
 
           <div>
             <label htmlFor="fp-authors" className="block text-xs font-medium text-[#B3BDCE] mb-1.5">
-              Autor(es) (separados por vírgula)
+              {t('files.authors')}
             </label>
             <input
               id="fp-authors"
@@ -107,7 +107,7 @@ export const FilesPreviewPanel: React.FC<FilesPreviewPanelProps> = ({
 
           <div>
             <label htmlFor="fp-readme" className="block text-xs font-medium text-[#B3BDCE] mb-1.5">
-              README.md
+              {t('files.readme')}
             </label>
             <textarea
               id="fp-readme"
@@ -126,15 +126,13 @@ export const FilesPreviewPanel: React.FC<FilesPreviewPanelProps> = ({
                 onChange={(e) => onUpdateConfig({ includeCoreDependency: e.target.checked })}
                 className="mt-0.5 accent-[#E05A47]"
               />
-              <span>
-                Incluir <span className="font-mono text-[#ECEFF4]">[[dependencies]] id = "core"</span> no mod.toml (recomendado para armas que usam subtypes e Weapon-Node do jogo base)
-              </span>
+              <span>{t('files.includeCore')}</span>
             </label>
 
             {config.includeCoreDependency && (
               <div>
                 <label htmlFor="fp-core-ver" className="block text-[11px] text-[#8C96A8] mb-1">
-                  Versão do core
+                  {t('files.coreVersion')}
                 </label>
                 <input
                   id="fp-core-ver"
@@ -153,9 +151,7 @@ export const FilesPreviewPanel: React.FC<FilesPreviewPanelProps> = ({
                 onChange={(e) => onUpdateConfig({ assetTextureHasPngExt: e.target.checked })}
                 className="mt-0.5 accent-[#E05A47]"
               />
-              <span>
-                Usar extensão <span className="font-mono text-[#ECEFF4]">.png</span> no campo <span className="font-mono">texture=</span> dos arquivos <span className="font-mono">.asset</span>
-              </span>
+              <span>{t('files.pngExt')}</span>
             </label>
           </div>
 
@@ -164,7 +160,7 @@ export const FilesPreviewPanel: React.FC<FilesPreviewPanelProps> = ({
               {config.modIconDataUrl ? (
                 <img
                   src={config.modIconDataUrl}
-                  alt="Ícone do mod"
+                  alt={t('files.modIcon')}
                   referrerPolicy="no-referrer"
                   className="h-12 w-12 rounded border border-[#2A303E] bg-[#0C0E12] object-contain"
                 />
@@ -174,29 +170,27 @@ export const FilesPreviewPanel: React.FC<FilesPreviewPanelProps> = ({
                 </div>
               )}
               <div className="text-xs">
-                <div className="font-medium text-[#ECEFF4]">Ícone do mod (icon.png)</div>
-                <div className="text-[#8C96A8]">Opcional na raiz do ZIP</div>
+                <div className="font-medium text-[#ECEFF4]">{t('files.modIcon')}</div>
+                <div className="text-[#8C96A8]">{t('files.optionalZipRoot')}</div>
               </div>
             </div>
             <label className="cursor-pointer rounded-md border border-[#2E3545] bg-[#1A1F2A] px-3 py-1.5 text-xs font-medium text-[#ECEFF4] hover:border-[#465068]">
-              Enviar PNG
+              {t('files.uploadPng')}
               <input type="file" accept="image/png" className="hidden" onChange={handleModIcon} />
             </label>
           </div>
         </div>
 
         <div className="rounded-lg border border-[#242936] bg-[#12151C] p-6 space-y-3">
-          <h2 className="font-display text-sm font-semibold text-[#ECEFF4]">Versão Offline (.HTML único)</h2>
-          <p className="text-xs text-[#8C96A8] leading-relaxed">
-            Arquivo único com todo o Shadow Forge embutido para abrir offline no navegador ou compartilhar com a comunidade de mods.
-          </p>
+          <h2 className="font-display text-sm font-semibold text-[#ECEFF4]">{t('files.offlineTitle')}</h2>
+          <p className="text-xs text-[#8C96A8] leading-relaxed">{t('files.offlineDesc')}</p>
           <a
             href="/shadow_forge_portable.html"
             download="shadow_forge_project_eclipse.html"
             className="inline-flex items-center gap-2 rounded-md bg-[#1D222D] border border-[#323A4C] px-4 py-2 text-xs font-semibold text-[#ECEFF4] hover:border-[#E05A47] transition-colors"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            Baixar shadow_forge_project_eclipse.html
+            {t('files.downloadOfflineBtn')}
           </a>
         </div>
       </div>
@@ -210,7 +204,7 @@ export const FilesPreviewPanel: React.FC<FilesPreviewPanelProps> = ({
                 ['mod.toml', 'mod.toml'],
                 ['weapons.json', 'weapons.json'],
                 ['sprite.asset', '.asset'],
-                ['model.xml', 'modelo.xml'],
+                ['model.xml', 'model.xml'],
               ] as [FileTabKey, string][]
             ).map(([key, label]) => (
               <button
@@ -235,7 +229,7 @@ export const FilesPreviewPanel: React.FC<FilesPreviewPanelProps> = ({
               className="inline-flex items-center gap-1.5 rounded border border-[#2E3545] bg-[#1A1F2A] px-2.5 py-1.5 text-xs font-medium text-[#ECEFF4] hover:border-[#465068]"
             >
               {copied ? <Check className="h-3.5 w-3.5 text-[#22C55E]" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied ? 'Copiado' : 'Copiar'}
+              {copied ? t('files.copied') : t('files.copy')}
             </button>
             <button
               type="button"
@@ -243,7 +237,7 @@ export const FilesPreviewPanel: React.FC<FilesPreviewPanelProps> = ({
               className="inline-flex items-center gap-1.5 rounded border border-[#2E3545] bg-[#1A1F2A] px-2.5 py-1.5 text-xs font-medium text-[#ECEFF4] hover:border-[#465068]"
             >
               <Download className="h-3.5 w-3.5" />
-              Baixar
+              {t('files.download')}
             </button>
           </div>
         </div>
