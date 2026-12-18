@@ -36,7 +36,7 @@ Project Eclipse models are physics-rigged XML scenes (`<Scene>`) rather than raw
 
 Shadow Forge runs offline in your browser and does **not** ship copyrighted game assets. Before creating or converting a model, extract or gather from your Project Eclipse / Gymnast workspace:
 
-1. **`Shadow Fight 2 Assets`** — Required to use original xmls from the base game and **`skeleton.xml`** from Gymnast.
+1. **`Shadow Fight 2 Assets`** — Required to use original xmls from the base game and **`skeleton.xml`** from Gymnast. [Download it here: https://github.com/FlipThoseTitle/Gymnast-Tool-Suite/wiki/Installation]
 2. **`skeleton.xml`** — Required so the converter knows where `Weapon-Node1..4` and body bones sit in 3D space.
 3. **Reference `.xml` files (recommended)** — Existing weapons, helms, or armor XMLs (`weapon_katana.xml`, etc.) used as **3D visual guides** in the viewport and as subtype/physics templates.
 
