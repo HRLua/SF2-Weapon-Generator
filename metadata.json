@@ -1,0 +1,6 @@
+{
+  "name": "Shadow Forge",
+  "description": "Gerador, reparador de XML e editor 3D de armas para mods do Project Eclipse (Shadow Fight 2).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
