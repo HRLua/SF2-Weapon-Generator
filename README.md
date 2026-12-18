@@ -149,6 +149,7 @@ Creating the weapon automatically opens the **3D Model** tab:
 
 ---
 
+## Noje.js version is deprecated, use HTML version instead or you can clone the repository and make your own changes.
 ## Running Locally or Portable HTML
 
 ```bash
